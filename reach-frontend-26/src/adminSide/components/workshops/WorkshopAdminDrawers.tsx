@@ -701,6 +701,15 @@ export const QrPoolDrawer: React.FC<QrPoolDrawerProps> = ({
             <p className="text-neutral-300 leading-snug">
               <strong className="text-white uppercase tracking-wider">History Safeguard:</strong>{' '}
               Past orders are preserved — only 0-order QRs can be deleted.
+              {!isPrivileged && (
+                <>
+                  {' '}
+                  <span className="text-amber-200 font-semibold">
+                    Coordinator scope: Pause / Exhaust your own QR(s) only; add, edit, archive, and
+                    remove require Superadmin.
+                  </span>
+                </>
+              )}
             </p>
           </div>
 

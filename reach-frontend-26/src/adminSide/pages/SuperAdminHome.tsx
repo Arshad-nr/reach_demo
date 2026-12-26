@@ -19,7 +19,7 @@ export const SuperAdminHome = () => {
           Events
         </Link>
         <Link
-          to="/admin/workshops"
+          to="/superadmin/workshops"
           className="w-full min-h-12 flex items-center justify-center px-6 py-4 text-sm font-admin font-bold uppercase tracking-wider text-neutral-100 bg-[#141414] border border-[#404040] hover:bg-white hover:text-black hover:border-white transition-colors"
         >
           Workshops

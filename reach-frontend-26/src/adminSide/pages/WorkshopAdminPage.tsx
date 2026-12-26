@@ -478,11 +478,25 @@ export default function WorkshopAdminPage() {
       {/* Workspace Header & Primary Actions */}
       <header className="min-w-0 flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-[#262626] pb-4">
         <div className="min-w-0">
-          <p className="text-xs uppercase tracking-widest text-neutral-400 break-words">
-            Coordinator Workspace · {user?.name || user?.email || 'Admin'}
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs uppercase tracking-widest text-neutral-400 break-words">
+              {isPrivileged ? 'Superadmin Workspace' : 'Coordinator Workspace'} ·{' '}
+              {user?.name || user?.email || 'Admin'}
+            </p>
+            <span
+              className={`inline-flex items-center px-2 py-0.5 border text-[10px] font-bold uppercase tracking-wider ${
+                isPrivileged
+                  ? 'border-cyan-400/70 bg-cyan-950/50 text-cyan-200'
+                  : 'border-[#525252] bg-[#141414] text-neutral-300'
+              }`}
+            >
+              {isPrivileged ? 'Full Access · All QRs' : 'Scoped · Own QR(s) Only'}
+            </span>
+          </div>
           <h1 className="text-xl sm:text-2xl font-bold uppercase tracking-tight text-white mt-1 break-words">
-            REACH&apos;27 Workshop Verification
+            {isPrivileged
+              ? "REACH'27 Workshop Admin & QR Pool"
+              : "REACH'27 Workshop Verification"}
           </h1>
         </div>
 

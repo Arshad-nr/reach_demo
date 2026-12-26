@@ -122,6 +122,9 @@ function MainLayout() {
   const isSuperAdmin = isAdmin && auth.user?.privileged === true;
   const isAdminWorkshopsRoute =
     location.pathname === '/admin/workshops' || location.pathname.startsWith('/admin/workshops/');
+  const isSuperAdminWorkshopsRoute =
+    location.pathname === '/superadmin/workshops' ||
+    location.pathname.startsWith('/superadmin/workshops/');
   const isAdminEventsRoute =
     location.pathname === '/admin/events' ||
     location.pathname.startsWith('/admin/events/') ||
@@ -131,8 +134,7 @@ function MainLayout() {
     location.pathname === '/superadmin/stats' ||
     location.pathname === '/superadmin/events' ||
     location.pathname.startsWith('/superadmin/events/') ||
-    location.pathname === '/superadmin/workshops' ||
-    isAdminWorkshopsRoute;
+    isSuperAdminWorkshopsRoute;
   const isRoleRoute = isSuperAdmin ? isSuperAdminRoute : isAdminEventsRoute;
   const isAnyAdminProtectedRoute = isAdminEventsRoute || isSuperAdminRoute;
 
@@ -175,6 +177,9 @@ function MainLayout() {
     location.pathname !== '/admin/login' &&
     !isRoleRoute
   ) {
+    if (isSuperAdmin && isAdminWorkshopsRoute) {
+      return <Navigate to="/superadmin/workshops" replace />;
+    }
     return <Navigate to={isSuperAdmin ? '/superadmin/home' : '/admin/events'} replace />;
   }
 
@@ -214,7 +219,22 @@ function MainLayout() {
         />
         <Route path="/superadmin/events" element={<SuperEventListPage />} />
         <Route path="/superadmin/events/:eventName" element={<SuperAdminEventPage />} />
-        <Route path="/superadmin/workshops" element={<Navigate to="/admin/workshops" replace />} />
+        <Route
+          path="/superadmin/workshops"
+          element={
+            <Suspense fallback={<AdminWorkshopFallback />}>
+              <LazyWorkshopAdminPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/superadmin/workshops/*"
+          element={
+            <Suspense fallback={<AdminWorkshopFallback />}>
+              <LazyWorkshopAdminPage />
+            </Suspense>
+          }
+        />
         <Route path="/superadmin/home" element={<SuperAdminHome />} />
         <Route path="/superadmin/stats" element={<SuperAdminStatsPAge />} />
         <Route path="/admin/login" element={<AdminLoginPage />} />
