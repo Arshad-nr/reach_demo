@@ -1,0 +1,154 @@
+:root {
+  /* ==============================
+     COLORS
+  ============================== */
+
+  --color-base: #4C2325;
+  --color-primary: #AF2610;
+  --color-secondary: #F3671A;
+  --color-accent: #F5C84C;
+  --color-support: #0F0E0D;
+  --color-light: #F7EFE6;
+
+  --color-muted: #C9B6A8;
+  --color-text-muted: #8C4A2F;
+
+  --color-success: #6B8E4E;
+  --color-warning: #F49733;
+  --color-danger: #d70000;
+
+  /* ==============================
+     BACKGROUNDS
+  ============================== */
+
+  --bg-page: var(--color-base);
+  --bg-surface: var(--color-light);
+  --bg-surface-dark: var(--color-support);
+  --bg-surface-hover: #EFE3D5;
+
+  /* ==============================
+     TEXT
+  ============================== */
+
+  --text-primary: var(--color-light);
+  --text-secondary: var(--color-muted);
+  --text-on-light: var(--color-base);
+  --text-muted: var(--color-text-muted);
+
+  /* ==============================
+     BORDERS
+  ============================== */
+
+  --border-default: rgba(140, 74, 47, 0.4);
+  --border-strong: var(--color-support);
+  --border-hover: var(--color-primary);
+  --border-width: 1px;
+
+  /* ==============================
+     TYPOGRAPHY
+  ============================== */
+
+  --font-display: 'Metamorphous', sans-serif;
+  --font-body: 'Average Sans', sans-serif;
+  --font-mono: 'Space Mono', monospace;
+  --font-admin: 'Poppins', sans-serif;
+
+  --fs-hero: clamp(3rem, 8vw, 7rem);
+  --fs-h1: clamp(2rem, 4vw, 3rem);
+  --fs-h2: 1.5rem;
+  --fs-h3: 1.125rem;
+  --fs-body: 1rem;
+  --fs-small: 0.875rem;
+  --fs-label: 0.75rem;
+
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-bold: 700;
+
+  --lh-tight: 1.1;
+  --lh-normal: 1.5;
+  --lh-relaxed: 1.7;
+
+  /* ==============================
+     SPACING
+  ============================== */
+
+  --space-xs: 0.25rem;
+  --space-sm: 0.5rem;
+  --space-md: 1rem;
+  --space-lg: 1.5rem;
+  --space-xl: 2.5rem;
+  --space-2xl: 4rem;
+  --space-3xl: 6rem;
+
+  /* ==============================
+     RADIUS
+  ============================== */
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+
+  /* ==============================
+     BUTTONS
+  ============================== */
+
+  --btn-bg: var(--color-primary);
+  --btn-text: var(--color-light);
+  --btn-border: var(--color-primary);
+
+  --btn-bg-hover: var(--color-secondary);
+  --btn-text-hover: var(--color-support);
+  --btn-border-hover: var(--color-secondary);
+
+  --btn-bg-active: var(--color-base);
+  --btn-text-active: var(--color-light);
+
+  --btn-bg-disabled: var(--color-muted);
+  --btn-text-disabled: var(--color-text-muted);
+
+  --btn-radius: var(--radius-sm);
+  --btn-padding-x: var(--space-lg);
+  --btn-padding-y: var(--space-sm);
+
+  /* ==============================
+     CARDS
+  ============================== */
+
+  --card-bg: var(--bg-surface);
+  --card-text: var(--color-base);
+  --card-border: var(--border-default);
+
+  --card-bg-hover: var(--bg-surface-hover);
+  --card-border-hover: var(--border-hover);
+
+  --card-radius: var(--radius-md);
+  --card-padding: var(--space-lg);
+
+  /* ==============================
+     SHADOWS
+  ============================== */
+
+  --shadow-soft: 0 4px 16px rgba(0, 0, 0, 0.3);
+  --shadow-ember: 0 0 24px rgba(216, 64, 44, 0.25);
+
+  /* ==============================
+     MOTION
+  ============================== */
+
+  --ease-default: cubic-bezier(0.4, 0, 0.2, 1);
+  --duration-fast: 150ms;
+  --duration-base: 300ms;
+  --duration-slow: 600ms;
+
+  /* ==============================
+     Z-INDEX
+  ============================== */
+
+  --z-base: 0;
+  --z-ticker: 10;
+  --z-nav: 100;
+  --z-cursor-trail: 500;
+  --z-modal: 1000;
+}

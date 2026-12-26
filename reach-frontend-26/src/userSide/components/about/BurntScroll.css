@@ -1,0 +1,159 @@
+/* Sharp burnt parchment description sheet: synced zoom-in entrance -> seamless air float */
+
+@keyframes burnt-scroll-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -11px, 0) rotate(0.45deg);
+  }
+}
+
+@keyframes burnt-scroll-banner-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -9px, 0) rotate(0.22deg);
+  }
+}
+
+@keyframes burnt-scroll-shadow-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.8;
+  }
+  50% {
+    transform: translate3d(0, 0, 0) scale(0.84);
+    opacity: 0.4;
+  }
+}
+
+.burnt-scroll-wrap {
+  --burnt-bleed: 32px;
+  position: relative;
+  width: 100%;
+  overflow: visible;
+  pointer-events: none;
+  user-select: none;
+}
+
+.burnt-scroll-wrap--banner {
+  --burnt-bleed: 44px;
+}
+
+.burnt-scroll-stage {
+  position: relative;
+  width: 100%;
+  overflow: visible;
+}
+
+.burnt-scroll-stage--floating {
+  will-change: transform;
+  animation: burnt-scroll-float 4.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.burnt-scroll-wrap--banner .burnt-scroll-stage--floating {
+  animation: burnt-scroll-banner-float 4.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.burnt-scroll-stage--paused {
+  animation-play-state: paused !important;
+}
+
+.burnt-scroll__sheet {
+  position: relative;
+  width: 100%;
+  overflow: visible;
+}
+
+/* Compact transparent bleed avoids fragment overdraw while framing billowing corners & sparks */
+.burnt-scroll__webgl-wrap {
+  position: absolute;
+  inset: calc(var(--burnt-bleed) * -1);
+  pointer-events: none;
+  z-index: 1;
+  overflow: visible;
+}
+
+.burnt-scroll__canvas,
+.burnt-scroll__fallback {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+}
+
+.burnt-scroll__fallback {
+  position: absolute;
+  inset: var(--burnt-bleed);
+  width: calc(100% - var(--burnt-bleed) * 2);
+  height: calc(100% - var(--burnt-bleed) * 2);
+  object-fit: fill;
+}
+
+.burnt-scroll__content {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+  overflow: hidden;
+  user-select: none;
+}
+
+/* Soft oval ground shadow synced cleanly with Tailwind entrance reveal & floating cycle */
+.burnt-scroll-shadow {
+  width: 68%;
+  max-width: 440px;
+  height: 30px;
+  margin: -10px auto 0;
+  border-radius: 50%;
+  pointer-events: none;
+  contain: layout style paint;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(14, 7, 4, 0.5) 0%,
+    rgba(14, 7, 4, 0.2) 48%,
+    transparent 72%
+  );
+}
+
+.burnt-scroll-wrap--banner .burnt-scroll-shadow {
+  width: 82%;
+  max-width: 920px;
+  height: 32px;
+  margin: -8px auto 0;
+}
+
+.burnt-scroll-shadow--floating {
+  will-change: transform, opacity;
+  animation: burnt-scroll-shadow-float 4.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.burnt-scroll-shadow--paused {
+  animation-play-state: paused;
+}
+
+.burnt-scroll-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .burnt-scroll-stage--floating,
+  .burnt-scroll-wrap--banner .burnt-scroll-stage--floating,
+  .burnt-scroll-shadow--floating {
+    animation: none;
+  }
+}

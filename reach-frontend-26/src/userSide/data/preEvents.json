@@ -1,0 +1,18 @@
+[
+  {
+    "event_id": 1001,
+    "event_name": "Wicket Wars",
+    "description": "Wicket Wars is an intra-department cricket knockout tournament where teams compete in successive knockout matches. Teams must perform consistently under pressure to advance through each stage and ultimately compete for the championship.",
+    "max_team_size": 11,
+    "event_type": "pre-event",
+    "prize": 2000,
+    "gform_link": "https://forms.gle/XsKr1msBpUuDfD5k9",
+    "contact": {
+      "Balaji": "8220706643",
+      "Prithiv": "7358455250"
+    },
+    "start_date": "2026-09-18",
+    "end_date": "2026-09-18",
+    "venue": "CEG Ground"
+  }
+]

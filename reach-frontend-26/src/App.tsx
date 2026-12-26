@@ -1,0 +1,283 @@
+import React, { Suspense, useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation, type RouteProps } from 'react-router-dom';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { MotionPauseProvider, useMotionPause } from './context/MotionPauseContext';
+import AdminLoginPage from './adminSide/pages/AdminLoginPage';
+import EventList from './adminSide/pages/EventListPage';
+import { AdminEventPage } from './adminSide/pages/AdminEventPage';
+import SuperEventListPage from './adminSide/pages/SuperEventListPage';
+import { SuperAdminEventPage } from './adminSide/pages/SuperAdminEventPage';
+import { SuperAdminHome } from './adminSide/pages/SuperAdminHome';
+import type { Variants } from 'framer-motion';
+import { SuperAdminStatsPAge } from './adminSide/pages/SuperAdminStatsPage';
+import { Navbar, type AppView } from "./userSide/components/navbar/Navbar";
+import { allRoutes } from "./routes/index";
+import { adminRoutes } from "./routes/adminRoutes";
+import { AdminWrapper } from "./adminSide/components/AdminWrapper";
+import { IgnisCanvas } from "./userSide/components/home/IgnisCanvas";
+import FireCollisionEffect from './userSide/components/home/bg/FireCollisionEffect';
+
+const LazyWorkshopAdminPage = React.lazy(() => import('./adminSide/pages/WorkshopAdminPage'));
+
+// Ensure browser does not interfere with custom smooth scrolls
+if (typeof window !== 'undefined' && 'scrollRestoration' in window.history) {
+  window.history.scrollRestoration = 'manual';
+}
+const pageVariants: Variants = {
+  initial: { opacity: 0, y: 10 },
+  animate: { opacity: 1, y: 0, transition: { duration: 0.3, ease: "easeOut" } },
+  exit: { opacity: 0, y: -10, transition: { duration: 0.2, ease: "easeIn" } },
+};
+
+function toJsxRouteProps(route: Record<string, unknown>): RouteProps {
+  const {
+    loader,
+    action,
+    middleware,
+    lazy,
+    id,
+    handle,
+    shouldRevalidate,
+    HydrateFallback,
+    ErrorBoundary,
+    ...jsxProps
+  } = route;
+
+  const normalized: RouteProps = { ...(jsxProps as RouteProps) };
+
+  // Only pass `lazy` if it is a function returning a promise, not a LazyRouteObject
+  if (typeof lazy === "function") {
+    normalized.lazy = lazy as RouteProps["lazy"];
+  }
+
+  return normalized;
+}
+
+function AdminWorkshopFallback() {
+  return (
+    <div className="flex-1 flex items-center justify-center py-20 font-admin text-xs uppercase tracking-wider text-neutral-400">
+      Loading Workshop Admin...
+    </div>
+  );
+}
+
+function MainLayout() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const auth = useAuth();
+  const { isMotionPaused } = useMotionPause();
+
+  let currentView: AppView = "home";
+  if (
+    location.pathname === "/about" ||
+    location.pathname.startsWith("/about/")
+  ) {
+    currentView = "about";
+  } else if (
+    location.pathname === "/events" ||
+    location.pathname.startsWith("/events/")
+  ) {
+    currentView = "events";
+  } else if (
+    location.pathname === "/workshops" ||
+    location.pathname.startsWith("/workshops/")
+  ) {
+    currentView = "workshops";
+  }
+
+  const handleNavigate = (view: AppView, sectionId?: string) => {
+    if (view === "about") {
+      navigate("/about");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else if (view === "events") {
+      navigate("/events");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else if (view === "workshops") {
+      navigate("/workshops");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else if (location.pathname === "/") {
+      import("./utils/scroll").then(({ scrollToSection }) => {
+        scrollToSection(sectionId, true);
+      });
+    } else if (sectionId && sectionId !== "hero" && sectionId !== "home") {
+      navigate("/", { state: { scrollTo: sectionId } });
+    } else {
+      navigate("/");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
+  const currentUser = auth.user
+    ? {
+        name: auth.user.full_name || auth.user.name || auth.user.email,
+        email: auth.user.email,
+        passId: auth.user.csea_code,
+      }
+    : null;
+
+  const hasUserId = auth.user?.id != null || auth.user?.user_id != null;
+  const hasAdminId = auth.user?.admin_id != null || auth.user?.adminId != null;
+  const isAdmin = !hasUserId && hasAdminId;
+  const isSuperAdmin = isAdmin && auth.user?.privileged === true;
+  const isAdminWorkshopsRoute =
+    location.pathname === '/admin/workshops' || location.pathname.startsWith('/admin/workshops/');
+  const isAdminEventsRoute =
+    location.pathname === '/admin/events' ||
+    location.pathname.startsWith('/admin/events/') ||
+    isAdminWorkshopsRoute;
+  const isSuperAdminRoute =
+    location.pathname === '/superadmin/home' ||
+    location.pathname === '/superadmin/stats' ||
+    location.pathname === '/superadmin/events' ||
+    location.pathname.startsWith('/superadmin/events/') ||
+    location.pathname === '/superadmin/workshops' ||
+    isAdminWorkshopsRoute;
+  const isRoleRoute = isSuperAdmin ? isSuperAdminRoute : isAdminEventsRoute;
+  const isAnyAdminProtectedRoute = isAdminEventsRoute || isSuperAdminRoute;
+
+  const isAdminLayoutRoute =
+    location.pathname === '/admin' ||
+    location.pathname.startsWith('/admin/') ||
+    location.pathname === '/superadmin' ||
+    location.pathname.startsWith('/superadmin/');
+
+  const isWorkshopPublicRoute =
+    location.pathname === '/workshops' || location.pathname.startsWith('/workshops/');
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('reach-admin-mode', isAdminLayoutRoute);
+    return () => {
+      document.documentElement.classList.remove('reach-admin-mode');
+    };
+  }, [isAdminLayoutRoute]);
+
+  if (!auth.isInitialized && isAnyAdminProtectedRoute) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#0a0a0a] font-admin text-xs uppercase tracking-wider text-neutral-400">
+        Checking session...
+      </div>
+    );
+  }
+
+  if (
+    auth.isInitialized &&
+    isAnyAdminProtectedRoute &&
+    (!auth.isAuthenticated || !isAdmin)
+  ) {
+    return <Navigate to="/admin/login" replace />;
+  }
+
+  if (
+    auth.isInitialized &&
+    auth.isAuthenticated &&
+    isAdmin &&
+    location.pathname !== '/admin/login' &&
+    !isRoleRoute
+  ) {
+    return <Navigate to={isSuperAdmin ? '/superadmin/home' : '/admin/events'} replace />;
+  }
+
+  const routeTree = (
+    <Routes location={location}>
+      {(allRoutes as unknown as Record<string, unknown>[]).map(
+        (route, index) => {
+          const routeProps = toJsxRouteProps(route);
+          return <Route key={routeProps.path ?? index} {...routeProps} />;
+        },
+      )}
+
+      <Route element={<AdminWrapper />}>
+        {(adminRoutes as unknown as Record<string, unknown>[]).map(
+          (route, index) => {
+            const routeProps = toJsxRouteProps(route);
+            return <Route key={routeProps.path ?? index} {...routeProps} />;
+          },
+        )}
+        <Route path="/admin/events" element={<EventList />} />
+        <Route path="/admin/events/:eventName" element={<AdminEventPage />} />
+        <Route
+          path="/admin/workshops"
+          element={
+            <Suspense fallback={<AdminWorkshopFallback />}>
+              <LazyWorkshopAdminPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/admin/workshops/*"
+          element={
+            <Suspense fallback={<AdminWorkshopFallback />}>
+              <LazyWorkshopAdminPage />
+            </Suspense>
+          }
+        />
+        <Route path="/superadmin/events" element={<SuperEventListPage />} />
+        <Route path="/superadmin/events/:eventName" element={<SuperAdminEventPage />} />
+        <Route path="/superadmin/workshops" element={<Navigate to="/admin/workshops" replace />} />
+        <Route path="/superadmin/home" element={<SuperAdminHome />} />
+        <Route path="/superadmin/stats" element={<SuperAdminStatsPAge />} />
+        <Route path="/admin/login" element={<AdminLoginPage />} />
+      </Route>
+    </Routes>
+  );
+
+  return (
+    <div className="relative min-h-screen flex flex-col justify-between">
+      {!isAdminLayoutRoute && (
+        <>
+          <IgnisCanvas enabled={!isMotionPaused} />
+          <FireCollisionEffect
+            intensity={isWorkshopPublicRoute ? 0.16 : 0.35}
+            brightness={isWorkshopPublicRoute ? 0.2 : 0.6}
+            particleDensity={isWorkshopPublicRoute ? 0.1 : 0.2}
+            speed={0.1}
+            glowIntensity={isWorkshopPublicRoute ? 0.28 : 0.7}
+            quality="low"
+            enabled={!isMotionPaused}
+            transparent={true}
+          />
+          <Navbar
+            onOpenRegister={() => navigate("/register")}
+            onOpenLogin={() => navigate("/login")}
+            currentUser={currentUser}
+            onLogout={auth.logout}
+            currentView={currentView}
+            onNavigate={handleNavigate}
+          />
+        </>
+      )}
+
+      {isAdminLayoutRoute ? (
+        <div className="flex-1 flex flex-col bg-[#0a0a0a]">{routeTree}</div>
+      ) : (
+        <MotionConfig reducedMotion="user">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={location.pathname}
+              variants={pageVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="flex-1 flex flex-col"
+            >
+              {routeTree}
+            </motion.div>
+          </AnimatePresence>
+        </MotionConfig>
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <MotionPauseProvider>
+        <BrowserRouter>
+          <MainLayout />
+        </BrowserRouter>
+      </MotionPauseProvider>
+    </AuthProvider>
+  );
+}

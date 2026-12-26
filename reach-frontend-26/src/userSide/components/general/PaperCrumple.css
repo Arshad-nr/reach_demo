@@ -1,0 +1,28 @@
+.paper-crumple {
+  position: relative;
+  width: 100%;
+  overflow: visible;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Compact 32px transparent bleed frames subtle sparks cleanly with minimal overdraw */
+.paper-crumple-canvas {
+  display: block;
+  position: absolute;
+  inset: -32px;
+  width: calc(100% + 64px);
+  height: calc(100% + 64px);
+  pointer-events: none;
+}
+
+.paper-crumple-fallback {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: calc(100% - 44px);
+  max-height: calc(100% - 44px);
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+}

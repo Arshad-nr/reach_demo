@@ -1,0 +1,136 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 5.5rem;
+    font-family: var(--font-body);
+    background-color: var(--color-base);
+    color: var(--text-primary);
+  }
+
+  body {
+    background-color: var(--color-base);
+  }
+
+  /* Inside @layer base so Tailwind @layer utilities (cursor-text, cursor-pointer, cursor-auto) win cleanly */
+  *, html, body {
+    cursor: url("/cursor-default.svg") 0 0, auto;
+  }
+}
+
+.font-display { font-family: var(--font-display); }
+.font-body { font-family: var(--font-body); }
+.font-mono { font-family: var(--font-mono); }
+.font-admin { font-family: var(--font-admin); }
+
+/* Custom Warm Scrollbar */
+/* * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-primary) var(--color-base);
+} */
+
+::-webkit-scrollbar {
+  width: 3px;
+}
+::-webkit-scrollbar-track {
+  background: var(--color-support);
+}
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(to bottom, var(--color-support), var(--color-primary), var(--color-support));
+}
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(to bottom, var(--color-support), var(--color-accent), var(--color-support));
+}
+
+/* Keep monochrome admin routes free of the red/orange public scrollbar accent */
+html.reach-admin-mode::-webkit-scrollbar-track,
+html.reach-admin-mode body::-webkit-scrollbar-track {
+  background: #0a0a0a;
+}
+html.reach-admin-mode::-webkit-scrollbar-thumb,
+html.reach-admin-mode body::-webkit-scrollbar-thumb {
+  background: #404040;
+}
+html.reach-admin-mode::-webkit-scrollbar-thumb:hover,
+html.reach-admin-mode body::-webkit-scrollbar-thumb:hover {
+  background: #737373;
+}
+
+/* 
+.aquatic-card {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border: var(--border-width) solid var(--border-default);
+  box-shadow: var(--shadow-soft);
+}
+
+.aquatic-card-hover {
+  transition: border-color var(--duration-base) var(--ease-default),
+              box-shadow var(--duration-base) var(--ease-default);
+}
+.aquatic-card-hover:hover,
+.aquatic-card-hover:focus-within,
+.aquatic-card-hover:active {
+  border-color: var(--border-hover);
+  box-shadow: var(--shadow-ember);
+}
+
+.aquatic-glow-text {
+  color: var(--color-light);
+} */
+
+/* Button Designs using REACH tokens */
+.btn-pill-glow {
+  background-color: var(--color-primary);
+  border: var(--border-width) solid var(--color-primary);
+  color: var(--color-light);
+  box-shadow: var(--shadow-soft);
+  transition: border-color var(--duration-base) var(--ease-default),
+              box-shadow var(--duration-base) var(--ease-default),
+              opacity var(--duration-fast) var(--ease-default);
+}
+.btn-pill-glow:hover,
+.btn-pill-glow:focus-visible {
+  box-shadow: var(--shadow-ember);
+  opacity: 0.95;
+}
+
+.btn-pill-outline {
+  background-color: var(--color-base);
+  border: var(--border-width) solid var(--border-default);
+  color: var(--color-light);
+  transition: border-color var(--duration-base) var(--ease-default),
+              color var(--duration-base) var(--ease-default);
+}
+.btn-pill-outline:hover,
+.btn-pill-outline:focus-visible {
+  border-color: var(--border-hover);
+  color: var(--color-accent);
+}
+
+/* REACH event scroll-stack card surface & ignition interaction */
+.reach-stack-card {
+  background-color: var(--bg-surface);
+  opacity: 1;
+  color: var(--text-primary);
+  border: var(--border-width) solid var(--border-default);
+  box-shadow: var(--shadow-soft);
+  border-radius: 0;
+  transition: border-color var(--duration-base) var(--ease-default),
+              box-shadow var(--duration-base) var(--ease-default);
+}
+
+.reach-stack-card:focus-within,
+.reach-stack-card:active {
+  border-color: var(--border-hover);
+  box-shadow: var(--shadow-ember);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .reach-stack-card:hover {
+    border-color: var(--border-hover);
+    box-shadow: var(--shadow-ember);
+  }
+}
