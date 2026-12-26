@@ -28,6 +28,12 @@ async function initializeWorker(connectionString: string): Promise<void> {
     console.error('Unexpected error on idle client (worker pool):', err);
   });
 
+  workerPool.on('connect', (client) => {
+    client.on('error', (err) => {
+      console.error('Unexpected error on active client (worker pool):', err);
+    });
+  });
+
   workerUtils = await makeWorkerUtils({ pgPool: workerPool });
 
   runner = await run({

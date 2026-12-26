@@ -27,9 +27,10 @@ async function startServer(): Promise<void> {
       );
     }
 
-    // ── 2. HTTP server ──
-    const server: Server = app.listen(config.PORT, "127.0.0.1", () => {
-      console.log(`🚀 Server running on http://127.0.0.1:${config.PORT}`);
+    // ── 2. HTTP server (bind 0.0.0.0 so Render/containers detect the port) ──
+    const host = process.env.HOST || "0.0.0.0";
+    const server: Server = app.listen(config.PORT, host, () => {
+      console.log(`🚀 Server running on http://${host}:${config.PORT}`);
     });
 
     // ── 3. Graceful shutdown ──
