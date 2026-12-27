@@ -248,11 +248,11 @@ function MainLayout() {
         <>
           <IgnisCanvas enabled={!isMotionPaused} />
           <FireCollisionEffect
-            intensity={isWorkshopPublicRoute ? 0.16 : 0.35}
-            brightness={isWorkshopPublicRoute ? 0.2 : 0.6}
-            particleDensity={isWorkshopPublicRoute ? 0.1 : 0.2}
+            intensity={isWorkshopPublicRoute ? 0.28 : 0.35}
+            brightness={isWorkshopPublicRoute ? 0.44 : 0.6}
+            particleDensity={isWorkshopPublicRoute ? 0.15 : 0.2}
             speed={0.1}
-            glowIntensity={isWorkshopPublicRoute ? 0.28 : 0.7}
+            glowIntensity={isWorkshopPublicRoute ? 0.52 : 0.7}
             quality="low"
             enabled={!isMotionPaused}
             transparent={true}
