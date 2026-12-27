@@ -18,8 +18,6 @@ export interface WorkshopParchmentShellProps {
 
 const DESK_LANDSCAPE_SRC = '/workshop-desk-landscape.webp';
 const DESK_PORTRAIT_SRC = '/workshop-desk-portrait.webp';
-const MOBILE_PASS_SRC = '/workshop-mobile-pass.webp';
-const MOBILE_CODEX_SRC = '/workshop-mobile-codex.webp';
 
 interface ParchmentCropMeta {
   bx: number;
@@ -47,24 +45,6 @@ const DESK_PORTRAIT_META: ParchmentCropMeta = {
   bh: 1600,
   sliceX: 115,
   sliceY: 112,
-};
-
-const MOBILE_PASS_META: ParchmentCropMeta = {
-  bx: 4,
-  by: 29,
-  bw: 995,
-  bh: 535,
-  sliceX: 24,
-  sliceY: 24,
-};
-
-const MOBILE_CODEX_META: ParchmentCropMeta = {
-  bx: 35,
-  by: 37,
-  bw: 687,
-  bh: 1271,
-  sliceX: 26,
-  sliceY: 26,
 };
 
 const imageCache = new Map<string, Promise<HTMLImageElement>>();
@@ -119,7 +99,8 @@ function getCornerCss(
   isMobile: boolean,
 ): { x: number; y: number } {
   if (isMobile) {
-    return variant === 'pass' ? { x: 14, y: 14 } : { x: 16, y: 16 };
+    // Tightly scaled burnt corners & pin holes stay safely inside mobile padding (px-6 py-5 / px-6 py-6)
+    return variant === 'pass' ? { x: 18, y: 16 } : { x: 20, y: 18 };
   }
   if (variant === 'pass') return { x: 24, y: 22 };
   if (variant === 'codex') return { x: 40, y: 36 };
@@ -214,21 +195,10 @@ export const WorkshopParchmentShell: React.FC<WorkshopParchmentShellProps> = ({
       const cssH = node.offsetHeight;
       if (cssW === 0 || cssH === 0) return;
 
+      // Use the same rich weathered charred parchment WebPs across BOTH mobile and desktop
       const isPortrait = variant === 'pass' ? false : cssH > cssW * 1.15;
-      const src = isMobile
-        ? variant === 'pass'
-          ? MOBILE_PASS_SRC
-          : MOBILE_CODEX_SRC
-        : isPortrait
-          ? DESK_PORTRAIT_SRC
-          : DESK_LANDSCAPE_SRC;
-      const meta = isMobile
-        ? variant === 'pass'
-          ? MOBILE_PASS_META
-          : MOBILE_CODEX_META
-        : isPortrait
-          ? DESK_PORTRAIT_META
-          : DESK_LANDSCAPE_META;
+      const src = isPortrait ? DESK_PORTRAIT_SRC : DESK_LANDSCAPE_SRC;
+      const meta = isPortrait ? DESK_PORTRAIT_META : DESK_LANDSCAPE_META;
 
       const qW = Math.ceil(cssW / 16) * 16;
       const qH = Math.ceil(cssH / 16) * 16;
@@ -238,8 +208,9 @@ export const WorkshopParchmentShell: React.FC<WorkshopParchmentShellProps> = ({
       lastSrc = src;
       const myGen = ++paintGen;
 
-      const maxDim = 1600;
-      const rawDpr = Math.min(1.5, Math.max(1, window.devicePixelRatio || 1));
+      // Cap at 1800px / 2x DPR so Retina phones render crisp creases & charred silhouettes
+      const maxDim = 1800;
+      const rawDpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
       const scale = Math.min(rawDpr, maxDim / qW, maxDim / qH);
       const texW = Math.max(160, Math.round(qW * scale));
       const texH = Math.max(100, Math.round(qH * scale));
@@ -327,10 +298,10 @@ export const WorkshopParchmentShell: React.FC<WorkshopParchmentShellProps> = ({
   // Safe inner padding strictly >= cornerCss across ALL breakpoints (zero scorch/rivet collision)
   const paddingClass =
     variant === 'pass'
-      ? 'px-5 py-4 md:px-7 md:py-6'
+      ? 'px-6 py-5 md:px-7 md:py-6'
       : variant === 'codex'
-        ? 'px-5 py-5 md:px-11 md:py-10 lg:px-12 lg:py-10'
-        : 'px-5 py-5 md:px-11 md:py-10 lg:px-12 lg:py-10';
+        ? 'px-6 py-6 md:px-11 md:py-10 lg:px-12 lg:py-10'
+        : 'px-6 py-6 md:px-11 md:py-10 lg:px-12 lg:py-10';
 
   return (
     <Tag

@@ -1,16 +1,26 @@
 /* Workshop-scoped styles & GPU-composited animations (zero global bleed; strictly sharp corners) */
 
 /* Fallback backgrounds shown only until canvas finishes 9-slice draw (zero React re-render) */
-.ws-parchment-mobile-fallback:not([data-painted="true"]) {
-  background-color: #f0dfc2;
-  border: 1px solid rgba(107, 59, 34, 0.55);
-}
+.ws-parchment-mobile-fallback:not([data-painted="true"]),
 .ws-parchment-desk-fallback:not([data-painted="true"]) {
   background-color: #e6c396;
-  border: 1px solid var(--color-base);
+  border: 1px solid rgba(76, 35, 37, 0.72);
 }
 .ws-parchment-canvas {
   contain: layout paint;
+}
+
+/* Soft static rim halo on mobile passes so torn burnt edges pop naturally over the fire backdrop */
+@media (max-width: 767px) {
+  .ws-pass-glow {
+    opacity: 0.34;
+    background: radial-gradient(
+      ellipse 90% 84% at 50% 50%,
+      rgba(243, 103, 26, 0.42) 0%,
+      rgba(38, 12, 8, 0.35) 56%,
+      transparent 78%
+    );
+  }
 }
 
 /* Registration Pass modal outer shadow (static, never animated on hover) */
@@ -275,15 +285,11 @@
   }
 }
 
-/* Seamless opaque horizontal vellum tint matched to sampled mobile/desk WebP RGB (zero bleed, no bright rectangle) */
+/* Seamless opaque horizontal vellum tint matched to DESK_PORTRAIT WebP across ALL viewports */
 .ws-mobile-tablist {
-  background: linear-gradient(90deg, #e6d0ac 0%, #efe0c8 14%, #efe0c8 86%, #e7d2ae 100%);
-  border-top: 1px solid rgba(76, 35, 37, 0.14);
-}
-@media (min-width: 768px) {
-  .ws-mobile-tablist {
-    background: linear-gradient(90deg, #dec195 0%, #ead1a8 18%, #ead1a8 82%, #dec195 100%);
-  }
+  background: linear-gradient(90deg, #dec195 0%, #ead1a8 18%, #ead1a8 82%, #dec195 100%);
+  border-top: 1px solid rgba(76, 35, 37, 0.22);
+  border-bottom: 1px solid rgba(76, 35, 37, 0.22);
 }
 
 /* Compact vertical rhythm inside pinned pass stub on short 720p/768p laptops (keeps safe parchment padding!) */

@@ -627,7 +627,7 @@ export const WorkshopDetailPage: React.FC = () => {
             Overview
           </h2>
         </div>
-        <p className="text-[15px] sm:text-base font-body text-[#261012] leading-[1.7] max-w-[62ch] whitespace-pre-line">
+        <p className="text-[15px] sm:text-base font-body text-[#261012] leading-[1.7] max-w-[62ch] whitespace-pre-line [overflow-wrap:anywhere]">
           {workshop.description}
         </p>
       </div>
@@ -699,7 +699,7 @@ export const WorkshopDetailPage: React.FC = () => {
                 }`}
               >
                 <div className="flex flex-col min-[400px]:flex-row min-[400px]:items-baseline min-[400px]:justify-between gap-1.5 min-[400px]:gap-2">
-                  <h3 className="font-body text-[15px] sm:text-base font-bold text-[#261012] leading-6 break-words min-w-0 flex-1">
+                  <h3 className="font-body text-[15px] sm:text-base font-bold text-[#261012] leading-6 [overflow-wrap:anywhere] min-w-0 flex-1">
                     {mod.title}
                   </h3>
                   {mod.duration && (
@@ -1227,19 +1227,19 @@ export const WorkshopDetailPage: React.FC = () => {
 
             <div>
               <h1
-                className="font-display font-bold tracking-tight text-[#261012] leading-snug break-words"
-                style={{ fontSize: 'clamp(1.4rem, 4.5vw, 1.85rem)' }}
+                className="font-display font-bold tracking-tight text-[#261012] leading-[1.22] [overflow-wrap:anywhere]"
+                style={{ fontSize: 'clamp(1.22rem, 4vw, 1.72rem)' }}
               >
                 {workshop.title}
               </h1>
               <span
                 aria-hidden="true"
-                className="mt-2 block w-16 h-[3px] bg-[var(--color-primary)] rounded-none"
+                className="mt-2 block w-14 h-[3px] bg-[var(--color-primary)] rounded-none"
               />
             </div>
 
             {workshop.subtitle && (
-              <p className="text-sm font-body text-[#5A2C26] leading-relaxed">
+              <p className="text-sm font-body text-[#5A2C26] leading-relaxed [overflow-wrap:anywhere]">
                 {workshop.subtitle}
               </p>
             )}
@@ -1275,7 +1275,7 @@ export const WorkshopDetailPage: React.FC = () => {
 
             <div className="flex items-start gap-2 min-w-0 min-[360px]:col-span-2 pt-2 border-t border-[#4C2325]/15">
               <MapPin className="w-4 h-4 shrink-0 mt-[3px] text-[#7D1708]" aria-hidden="true" />
-              <dd className="font-body text-sm font-semibold text-[#261012] leading-snug break-words min-w-0">
+              <dd className="font-body text-sm font-semibold text-[#261012] leading-snug [overflow-wrap:anywhere] min-w-0">
                 {workshop.venue}
               </dd>
             </div>

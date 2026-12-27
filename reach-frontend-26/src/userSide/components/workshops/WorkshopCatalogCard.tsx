@@ -211,7 +211,7 @@ export const WorkshopCatalogCard: React.FC<WorkshopCatalogCardProps> = React.mem
             sheetKey={`ws-pass-${workshop.id}`}
             seed={202700 + (workshop.id % 97)}
             className="h-full"
-            innerClassName="relative flex flex-col h-full min-h-[168px] md:min-h-[214px] min-w-0"
+            innerClassName="relative flex flex-col h-full min-h-[178px] md:min-h-[214px] min-w-0"
           >
             {/* Pre-feathered static torchlight sheen moved ONLY with translate3d */}
             <span
