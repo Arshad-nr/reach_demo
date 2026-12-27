@@ -192,6 +192,152 @@ export const updateUpiAccountSchema = z.object({
     .optional(),
 });
 
+const slugRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+const timeRegex = /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/;
+
+function isValidCalendarDate(dateStr: string): boolean {
+  if (!dateRegex.test(dateStr)) return false;
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
+}
+
+export function normalizeSqlTime(t: string): string {
+  const trimmed = t.trim();
+  return trimmed.length === 5 ? `${trimmed}:00` : trimmed;
+}
+
+export function isSafeExternalUrl(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed || controlCharRegex.test(trimmed)) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.username || parsed.password) return false;
+    if (parsed.protocol === "https:") return true;
+    if (parsed.protocol === "http:" && process.env.NODE_ENV !== "production") {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+const workshopSyllabusItemSchema = z.object({
+  title: z.string().trim().min(2, "Module title is required").max(200),
+  duration: z.string().trim().max(60).optional(),
+  topics: z
+    .array(z.string().trim().min(1, "Topic cannot be empty").max(200))
+    .min(1, "Add at least one topic per module")
+    .max(20),
+});
+
+const workshopSpeakerSchema = z.object({
+  name: z.string().trim().min(2, "Speaker name is required").max(150),
+  role: z.string().trim().min(2, "Speaker role is required").max(150),
+  organization: z.string().trim().min(2, "Organization is required").max(150),
+  bio: z.string().trim().max(1000).optional(),
+  photo_url: z
+    .string()
+    .trim()
+    .max(2000)
+    .refine((v) => !v || isSafeQrImageUrl(v), "Photo URL must use https:, http:, or a relative / path")
+    .optional(),
+  linkedin_url: z
+    .string()
+    .trim()
+    .max(2000)
+    .refine((v) => !v || isSafeExternalUrl(v), "LinkedIn URL must use https:")
+    .optional(),
+});
+
+const workshopCoordinatorSchema = z.object({
+  name: z.string().trim().min(2, "Coordinator name is required").max(150),
+  phone: z
+    .string()
+    .trim()
+    .regex(phoneRegex, "Valid phone number is required")
+    .refine(hasEnoughDigits, "Phone number must contain 8 to 15 digits")
+    .max(20),
+  whatsapp: z
+    .string()
+    .trim()
+    .max(20)
+    .refine((v) => !v || (phoneRegex.test(v) && hasEnoughDigits(v)), "Enter a valid WhatsApp number")
+    .optional(),
+  role: z.string().trim().max(80).optional(),
+});
+
+const workshopBaseObjectSchema = z.object({
+  slug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(2, "Slug must be at least 2 characters")
+    .max(120, "Slug must be 120 characters or fewer")
+    .regex(slugRegex, "Slug may only contain lowercase letters, numbers, and single hyphens"),
+  title: z.string().trim().min(2, "Workshop title is required").max(200),
+  subtitle: z.string().trim().max(500).nullable().optional(),
+  description: z.string().trim().min(10, "Description must be at least 10 characters").max(5000),
+  format: z.enum(["HANDS_ON", "DEMO"]).default("HANDS_ON"),
+  difficulty: z.string().trim().min(2, "Difficulty is required").max(60).default("Intermediate"),
+  banner_url: z
+    .string()
+    .trim()
+    .max(2000)
+    .refine((v) => !v || isSafeQrImageUrl(v), "Banner URL must use https:, http:, or a relative / path")
+    .nullable()
+    .optional(),
+  perks_json: z.array(z.string().trim().min(1).max(200)).max(30).default([]),
+  syllabus_json: z.array(workshopSyllabusItemSchema).max(30).default([]),
+  prerequisites_json: z.array(z.string().trim().min(1).max(250)).max(30).default([]),
+  speaker_json: workshopSpeakerSchema.nullable().optional(),
+  policies_json: z.array(z.string().trim().min(1).max(300)).max(30).default([]),
+  coordinators_json: z.array(workshopCoordinatorSchema).max(10).default([]),
+  date: z.string().trim().refine(isValidCalendarDate, "Enter a valid date (YYYY-MM-DD)"),
+  start_time: z
+    .string()
+    .trim()
+    .regex(timeRegex, "Enter a valid start time (HH:MM)")
+    .transform(normalizeSqlTime),
+  end_time: z
+    .string()
+    .trim()
+    .regex(timeRegex, "Enter a valid end time (HH:MM)")
+    .transform(normalizeSqlTime),
+  venue: z.string().trim().min(2, "Venue is required").max(200),
+  fee_paise: z.number().int("Fee must be an integer in paise").min(0, "Fee cannot be negative").max(10_000_000),
+  capacity: z.number().int("Capacity must be a whole number").min(1, "Capacity must be at least 1").max(5000),
+  status: z.enum(["DRAFT", "OPEN", "CLOSED"]).default("DRAFT"),
+});
+
+export const createWorkshopSchema = workshopBaseObjectSchema.superRefine((data, ctx) => {
+  if (data.end_time <= data.start_time) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["end_time"],
+      message: "End time must be after start time",
+    });
+  }
+});
+
+export const updateWorkshopSchema = workshopBaseObjectSchema
+  .partial()
+  .superRefine((data, ctx) => {
+    if (data.start_time && data.end_time && data.end_time <= data.start_time) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["end_time"],
+        message: "End time must be after start time",
+      });
+    }
+  });
+
 export type CreatePaymentIntentInput = z.infer<typeof createPaymentIntentSchema>;
 export type SubmitOrderInput = z.infer<typeof submitOrderSchema>;
 export type AdminOrdersQueryInput = z.infer<typeof adminOrdersQuerySchema>;
@@ -199,3 +345,5 @@ export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;
 export type ReconcileCsvInput = z.infer<typeof reconcileCsvSchema>;
 export type CreateUpiAccountInput = z.infer<typeof createUpiAccountSchema>;
 export type UpdateUpiAccountInput = z.infer<typeof updateUpiAccountSchema>;
+export type CreateWorkshopInput = z.infer<typeof createWorkshopSchema>;
+export type UpdateWorkshopInput = z.infer<typeof updateWorkshopSchema>;

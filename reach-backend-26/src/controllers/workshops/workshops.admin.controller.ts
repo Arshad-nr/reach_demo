@@ -3,20 +3,26 @@ import { handleControllerError } from "../../utils/controllerError";
 import {
   adminOrdersQuerySchema,
   createUpiAccountSchema,
+  createWorkshopSchema,
   reconcileCsvSchema,
   updateOrderStatusSchema,
   updateUpiAccountSchema,
+  updateWorkshopSchema,
 } from "../../validators/workshops.validator";
 import {
   WorkshopServiceError,
   createUpiAccount,
+  createWorkshop,
+  deleteWorkshop,
   emergencyRemoveUpiAccount,
   listAdminWorkshopCatalog,
   listAdminWorkshopOrders,
+  listManagedWorkshops,
   listUpiPool,
   reconcileOrdersFromCsv,
   updateAdminOrderStatus,
   updateUpiAccount,
+  updateWorkshop,
 } from "../../services/workshops/workshops.service";
 
 function getAdminContext(req: Request): { adminId: number; isPrivileged: boolean } | null {
@@ -202,6 +208,97 @@ export async function emergencyRemoveUpiAccountController(
       return;
     }
     const data = await emergencyRemoveUpiAccount(ctx.adminId, ctx.isPrivileged, upiCode);
+    res.status(200).json({ success: true, data });
+  } catch (error) {
+    handleAdminError(error, res, next);
+  }
+}
+
+function parsePositiveIntId(raw: unknown): number | null {
+  const s = String(raw ?? "").trim();
+  if (!/^\d+$/.test(s)) return null;
+  const num = Number.parseInt(s, 10);
+  return Number.isSafeInteger(num) && num > 0 ? num : null;
+}
+
+export async function listManagedWorkshopsController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const ctx = getAdminContext(req);
+    if (!ctx) {
+      res.status(401).json({ success: false, message: "Admin authentication required" });
+      return;
+    }
+    const data = await listManagedWorkshops(ctx.adminId, ctx.isPrivileged);
+    res.status(200).json({ success: true, data });
+  } catch (error) {
+    handleAdminError(error, res, next);
+  }
+}
+
+export async function createWorkshopController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const ctx = getAdminContext(req);
+    if (!ctx) {
+      res.status(401).json({ success: false, message: "Admin authentication required" });
+      return;
+    }
+    const parsed = createWorkshopSchema.parse(req.body);
+    const data = await createWorkshop(ctx.adminId, ctx.isPrivileged, parsed);
+    res.status(201).json({ success: true, data });
+  } catch (error) {
+    handleAdminError(error, res, next);
+  }
+}
+
+export async function updateWorkshopController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const ctx = getAdminContext(req);
+    if (!ctx) {
+      res.status(401).json({ success: false, message: "Admin authentication required" });
+      return;
+    }
+    const workshopId = parsePositiveIntId(req.params.id);
+    if (workshopId == null) {
+      res.status(400).json({ success: false, message: "Invalid workshop ID" });
+      return;
+    }
+    const parsed = updateWorkshopSchema.parse(req.body);
+    const data = await updateWorkshop(ctx.adminId, ctx.isPrivileged, workshopId, parsed);
+    res.status(200).json({ success: true, data });
+  } catch (error) {
+    handleAdminError(error, res, next);
+  }
+}
+
+export async function deleteWorkshopController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const ctx = getAdminContext(req);
+    if (!ctx) {
+      res.status(401).json({ success: false, message: "Admin authentication required" });
+      return;
+    }
+    const workshopId = parsePositiveIntId(req.params.id);
+    if (workshopId == null) {
+      res.status(400).json({ success: false, message: "Invalid workshop ID" });
+      return;
+    }
+    const data = await deleteWorkshop(ctx.adminId, ctx.isPrivileged, workshopId);
     res.status(200).json({ success: true, data });
   } catch (error) {
     handleAdminError(error, res, next);

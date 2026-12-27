@@ -21,7 +21,12 @@ import {
   checkSwitchQrRateLimit,
   resetSwitchQrRateLimits,
 } from "../src/services/workshops/workshops.service";
-import { isSafeQrImageUrl } from "../src/validators/workshops.validator";
+import {
+  createWorkshopSchema,
+  isSafeExternalUrl,
+  isSafeQrImageUrl,
+  updateWorkshopSchema,
+} from "../src/validators/workshops.validator";
 
 const wsA: SchedulableWorkshop = {
   id: 1,
@@ -434,5 +439,79 @@ describe("Workshop HTTP auth, role, validation, and CORS guards", () => {
       .get("/api/v1/workshops/payment-intents/not-a-uuid")
       .set("Authorization", `Bearer ${userToken}`);
     assert.equal(badIntentId.status, 400);
+  });
+
+  it("enforces superadmin-only RBAC and validation on workshop CRUD routes", async () => {
+    const validBody = {
+      slug: "intro-ctf-reach27",
+      title: "Practical CTF & Web Exploitation",
+      description: "Hands-on web security lab covering OWASP vulnerabilities.",
+      format: "HANDS_ON",
+      difficulty: "Intermediate",
+      date: "2027-02-13",
+      start_time: "10:00",
+      end_time: "13:00",
+      venue: "DCSE Seminar Hall 1, CEG",
+      fee_paise: 49900,
+      capacity: 60,
+      status: "OPEN",
+    };
+
+    // Unauthenticated -> 401
+    assert.equal((await request(app).get("/api/v1/admin/workshops/manage")).status, 401);
+    assert.equal((await request(app).post("/api/v1/admin/workshops").send(validBody)).status, 401);
+    assert.equal((await request(app).patch("/api/v1/admin/workshops/1").send({ status: "CLOSED" })).status, 401);
+    assert.equal((await request(app).delete("/api/v1/admin/workshops/1")).status, 401);
+
+    // Student user -> 403
+    assert.equal(
+      (await request(app).get("/api/v1/admin/workshops/manage").set("Authorization", `Bearer ${userToken}`)).status,
+      403,
+    );
+    assert.equal(
+      (await request(app).post("/api/v1/admin/workshops").set("Authorization", `Bearer ${userToken}`).send(validBody)).status,
+      403,
+    );
+
+    // Non-privileged admin -> 403 on all 4 management endpoints
+    assert.equal(
+      (await request(app).get("/api/v1/admin/workshops/manage").set("Authorization", `Bearer ${adminToken}`)).status,
+      403,
+    );
+    assert.equal(
+      (await request(app).post("/api/v1/admin/workshops").set("Authorization", `Bearer ${adminToken}`).send(validBody)).status,
+      403,
+    );
+    assert.equal(
+      (await request(app).patch("/api/v1/admin/workshops/1").set("Authorization", `Bearer ${adminToken}`).send({ status: "CLOSED" })).status,
+      403,
+    );
+    assert.equal(
+      (await request(app).delete("/api/v1/admin/workshops/1").set("Authorization", `Bearer ${adminToken}`)).status,
+      403,
+    );
+
+    // Invalid IDs -> 400 (even for privileged admin)
+    const superToken = signToken({ role: "admin", admin_id: 99, email: "super@ceg.edu", privileged: true });
+    assert.equal(
+      (await request(app).patch("/api/v1/admin/workshops/not-a-number").set("Authorization", `Bearer ${superToken}`).send({ status: "CLOSED" })).status,
+      400,
+    );
+    assert.equal(
+      (await request(app).delete("/api/v1/admin/workshops/0").set("Authorization", `Bearer ${superToken}`)).status,
+      400,
+    );
+
+    // Validator unit checks
+    assert.equal(createWorkshopSchema.safeParse(validBody).success, true);
+    assert.equal(createWorkshopSchema.safeParse({ ...validBody, slug: "Bad Slug!" }).success, false);
+    assert.equal(createWorkshopSchema.safeParse({ ...validBody, date: "2027-02-31" }).success, false);
+    assert.equal(createWorkshopSchema.safeParse({ ...validBody, start_time: "14:00", end_time: "13:00" }).success, false);
+    assert.equal(createWorkshopSchema.safeParse({ ...validBody, fee_paise: -1 }).success, false);
+    assert.equal(createWorkshopSchema.safeParse({ ...validBody, capacity: 0 }).success, false);
+    assert.equal(createWorkshopSchema.safeParse({ ...validBody, banner_url: "javascript:alert(1)" }).success, false);
+    assert.equal(updateWorkshopSchema.safeParse({ start_time: "15:00", end_time: "15:00" }).success, false);
+    assert.equal(isSafeExternalUrl("https://linkedin.com/in/example"), true);
+    assert.equal(isSafeExternalUrl("javascript:alert(1)"), false);
   });
 });

@@ -16,10 +16,12 @@ import type {
   AdminOrdersQueryInput,
   CreatePaymentIntentInput,
   CreateUpiAccountInput,
+  CreateWorkshopInput,
   ReconcileCsvInput,
   SubmitOrderInput,
   UpdateOrderStatusInput,
   UpdateUpiAccountInput,
+  UpdateWorkshopInput,
 } from "../../validators/workshops.validator";
 import {
   calculatePricing,
@@ -2171,6 +2173,350 @@ export async function emergencyRemoveUpiAccount(
         linked_orders: Math.max(linkedOrders, 1),
         affected_active_holds: activeHolds.length,
       };
+    });
+  } catch (err) {
+    if (err instanceof WorkshopServiceError) throw err;
+    handleDbError(err);
+  }
+}
+
+// ── 4. SUPERADMIN WORKSHOP CATALOG CRUD ──────────────────────────────────────
+
+export async function listManagedWorkshops(adminId: number, isPrivileged: boolean) {
+  if (!isPrivileged) {
+    logWorkshopEvent("warn", "workshop_manage_forbidden", { admin_id: adminId });
+    throw new WorkshopServiceError(
+      "Only superadmins can manage workshop listings",
+      403,
+      "FORBIDDEN",
+    );
+  }
+
+  // Single CTE query: returns all DRAFT/OPEN/CLOSED workshops with live occupied + all-time linked order counts
+  const result = await db.execute(sql`
+    WITH att_counts AS (
+      SELECT
+        oa.workshop_id,
+        count(*)::int AS linked_attendee_rows,
+        count(*) FILTER (WHERE o.status IN ('PENDING', 'APPROVED'))::int AS committed_seats
+      FROM order_attendees oa
+      INNER JOIN orders o ON o.id = oa.order_id
+      GROUP BY oa.workshop_id
+    ),
+    hold_counts AS (
+      SELECT
+        (att->>'workshop_id')::int AS workshop_id,
+        count(*)::int AS active_holds
+      FROM payment_intents pi
+      CROSS JOIN LATERAL jsonb_array_elements(COALESCE(pi.order_draft_json->'attendees', '[]'::jsonb)) AS att
+      WHERE pi.state = 'HOLD'
+        AND pi.expires_at > NOW()
+        AND (att->>'workshop_id') ~ '^[0-9]+$'
+      GROUP BY (att->>'workshop_id')::int
+    )
+    SELECT
+      w.id, w.slug, w.title, w.subtitle, w.description, w.format, w.difficulty,
+      w.banner_url, w.perks_json, w.syllabus_json, w.prerequisites_json,
+      w.speaker_json, w.policies_json, w.coordinators_json,
+      w.date::text AS date, w.start_time::text AS start_time, w.end_time::text AS end_time,
+      w.venue, w.fee_paise, w.capacity, w.status, w.created_at, w.updated_at,
+      COALESCE(ac.committed_seats, 0)::int AS committed_seats,
+      COALESCE(hc.active_holds, 0)::int AS active_hold_seats,
+      (COALESCE(ac.committed_seats, 0) + COALESCE(hc.active_holds, 0))::int AS occupied_seats,
+      COALESCE(ac.linked_attendee_rows, 0)::int AS linked_attendee_rows
+    FROM workshops w
+    LEFT JOIN att_counts ac ON ac.workshop_id = w.id
+    LEFT JOIN hold_counts hc ON hc.workshop_id = w.id
+    ORDER BY w.date ASC, w.start_time ASC, w.id ASC
+  `);
+
+  return (result.rows as Array<Record<string, any>>).map((row) => ({
+    ...row,
+    id: Number(row.id),
+    fee_paise: Number(row.fee_paise) || 0,
+    capacity: Number(row.capacity) || 0,
+    committed_seats: Number(row.committed_seats) || 0,
+    active_hold_seats: Number(row.active_hold_seats) || 0,
+    occupied_seats: Number(row.occupied_seats) || 0,
+    linked_attendee_rows: Number(row.linked_attendee_rows) || 0,
+    perks_json: Array.isArray(row.perks_json) ? row.perks_json : [],
+    syllabus_json: Array.isArray(row.syllabus_json) ? row.syllabus_json : [],
+    prerequisites_json: Array.isArray(row.prerequisites_json) ? row.prerequisites_json : [],
+    policies_json: Array.isArray(row.policies_json) ? row.policies_json : [],
+    coordinators_json: Array.isArray(row.coordinators_json) ? row.coordinators_json : [],
+  }));
+}
+
+export async function createWorkshop(
+  adminId: number,
+  isPrivileged: boolean,
+  input: CreateWorkshopInput,
+) {
+  if (!isPrivileged) {
+    throw new WorkshopServiceError(
+      "Only superadmins can create workshops",
+      403,
+      "FORBIDDEN",
+    );
+  }
+
+  if (input.end_time <= input.start_time) {
+    throw new WorkshopServiceError(
+      "End time must be after start time",
+      400,
+      "INVALID_TIME_RANGE",
+    );
+  }
+
+  try {
+    const [created] = await db
+      .insert(workshops)
+      .values({
+        slug: input.slug,
+        title: input.title,
+        subtitle: input.subtitle?.trim() || null,
+        description: input.description,
+        format: input.format,
+        difficulty: input.difficulty,
+        banner_url: input.banner_url?.trim() || null,
+        perks_json: input.perks_json,
+        syllabus_json: input.syllabus_json,
+        prerequisites_json: input.prerequisites_json,
+        speaker_json: input.speaker_json ?? null,
+        policies_json: input.policies_json,
+        coordinators_json: input.coordinators_json,
+        date: input.date,
+        start_time: input.start_time,
+        end_time: input.end_time,
+        venue: input.venue,
+        fee_paise: input.fee_paise,
+        capacity: input.capacity,
+        status: input.status,
+      })
+      .returning();
+
+    logWorkshopEvent("info", "workshop_created", {
+      admin_id: adminId,
+      workshop_id: created.id,
+      slug: created.slug,
+      status: created.status,
+    });
+
+    return {
+      ...created,
+      committed_seats: 0,
+      active_hold_seats: 0,
+      occupied_seats: 0,
+      linked_attendee_rows: 0,
+    };
+  } catch (err) {
+    const { code } = getPgErrorMeta(err);
+    if (code === "23505") {
+      throw new WorkshopServiceError(
+        `A workshop with slug '${input.slug}' already exists`,
+        409,
+        "DUPLICATE_WORKSHOP_SLUG",
+      );
+    }
+    handleDbError(err);
+  }
+}
+
+export async function updateWorkshop(
+  adminId: number,
+  isPrivileged: boolean,
+  workshopId: number,
+  input: UpdateWorkshopInput,
+) {
+  if (!isPrivileged) {
+    throw new WorkshopServiceError(
+      "Only superadmins can edit workshops",
+      403,
+      "FORBIDDEN",
+    );
+  }
+
+  try {
+    return await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(workshops)
+        .where(eq(workshops.id, workshopId))
+        .for("update");
+
+      if (!existing) {
+        throw new WorkshopServiceError("Workshop not found", 404, "WORKSHOP_NOT_FOUND");
+      }
+
+      const nextStart = input.start_time ?? existing.start_time;
+      const nextEnd = input.end_time ?? existing.end_time;
+      if (String(nextEnd) <= String(nextStart)) {
+        throw new WorkshopServiceError(
+          "End time must be after start time",
+          400,
+          "INVALID_TIME_RANGE",
+        );
+      }
+
+      let committedSeats = 0;
+      if (input.capacity !== undefined) {
+        const [seatRow] = await tx
+          .select({ cnt: sql<number>`count(*)::int` })
+          .from(orderAttendees)
+          .innerJoin(orders, eq(orderAttendees.order_id, orders.id))
+          .where(
+            and(
+              eq(orderAttendees.workshop_id, workshopId),
+              inArray(orders.status, ["PENDING", "APPROVED"]),
+            ),
+          );
+        committedSeats = Number(seatRow?.cnt) || 0;
+        if (input.capacity < committedSeats) {
+          throw new WorkshopServiceError(
+            `Capacity cannot be lower than ${committedSeats} already registered/pending seat(s)`,
+            409,
+            "CAPACITY_BELOW_OCCUPIED",
+            { committed_seats: committedSeats },
+          );
+        }
+      }
+
+      const now = await getServerNow(tx);
+
+      const [updated] = await tx
+        .update(workshops)
+        .set({
+          ...(input.slug !== undefined ? { slug: input.slug } : {}),
+          ...(input.title !== undefined ? { title: input.title } : {}),
+          ...(input.subtitle !== undefined ? { subtitle: input.subtitle?.trim() || null } : {}),
+          ...(input.description !== undefined ? { description: input.description } : {}),
+          ...(input.format !== undefined ? { format: input.format } : {}),
+          ...(input.difficulty !== undefined ? { difficulty: input.difficulty } : {}),
+          ...(input.banner_url !== undefined ? { banner_url: input.banner_url?.trim() || null } : {}),
+          ...(input.perks_json !== undefined ? { perks_json: input.perks_json } : {}),
+          ...(input.syllabus_json !== undefined ? { syllabus_json: input.syllabus_json } : {}),
+          ...(input.prerequisites_json !== undefined ? { prerequisites_json: input.prerequisites_json } : {}),
+          ...(input.speaker_json !== undefined ? { speaker_json: input.speaker_json ?? null } : {}),
+          ...(input.policies_json !== undefined ? { policies_json: input.policies_json } : {}),
+          ...(input.coordinators_json !== undefined ? { coordinators_json: input.coordinators_json } : {}),
+          ...(input.date !== undefined ? { date: input.date } : {}),
+          ...(input.start_time !== undefined ? { start_time: input.start_time } : {}),
+          ...(input.end_time !== undefined ? { end_time: input.end_time } : {}),
+          ...(input.venue !== undefined ? { venue: input.venue } : {}),
+          ...(input.fee_paise !== undefined ? { fee_paise: input.fee_paise } : {}),
+          ...(input.capacity !== undefined ? { capacity: input.capacity } : {}),
+          ...(input.status !== undefined ? { status: input.status } : {}),
+          updated_at: now,
+        })
+        .where(eq(workshops.id, workshopId))
+        .returning();
+
+      logWorkshopEvent("info", "workshop_updated", {
+        admin_id: adminId,
+        workshop_id: updated.id,
+        slug: updated.slug,
+        status: updated.status,
+      });
+
+      return updated;
+    });
+  } catch (err) {
+    if (err instanceof WorkshopServiceError) throw err;
+    const { code } = getPgErrorMeta(err);
+    if (code === "23505") {
+      throw new WorkshopServiceError(
+        `A workshop with slug '${input.slug}' already exists`,
+        409,
+        "DUPLICATE_WORKSHOP_SLUG",
+      );
+    }
+    handleDbError(err);
+  }
+}
+
+export async function deleteWorkshop(
+  adminId: number,
+  isPrivileged: boolean,
+  workshopId: number,
+) {
+  if (!isPrivileged) {
+    throw new WorkshopServiceError(
+      "Only superadmins can delete workshops",
+      403,
+      "FORBIDDEN",
+    );
+  }
+
+  try {
+    return await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select({ id: workshops.id, slug: workshops.slug, title: workshops.title })
+        .from(workshops)
+        .where(eq(workshops.id, workshopId))
+        .for("update");
+
+      if (!existing) {
+        throw new WorkshopServiceError("Workshop not found", 404, "WORKSHOP_NOT_FOUND");
+      }
+
+      const [linkedRow] = await tx
+        .select({ total: sql<number>`count(*)::int` })
+        .from(orderAttendees)
+        .where(eq(orderAttendees.workshop_id, workshopId));
+
+      const linkedRows = Number(linkedRow?.total) || 0;
+      if (linkedRows > 0) {
+        throw new WorkshopServiceError(
+          `Cannot delete '${existing.title}' because ${linkedRows} attendee record(s) reference it. Set status to CLOSED instead to preserve history.`,
+          409,
+          "WORKSHOP_HAS_ORDERS",
+          { linked_attendee_rows: linkedRows },
+        );
+      }
+
+      const now = await getServerNow(tx);
+      const activeHoldRes = await tx.execute(sql`
+        SELECT count(*)::int AS cnt
+        FROM payment_intents pi
+        CROSS JOIN LATERAL jsonb_array_elements(COALESCE(pi.order_draft_json->'attendees', '[]'::jsonb)) AS att
+        WHERE pi.state = 'HOLD'
+          AND pi.expires_at > ${now}
+          AND (att->>'workshop_id') = ${String(workshopId)}
+      `);
+      const activeHoldSeats = Number((activeHoldRes.rows?.[0] as { cnt?: number } | undefined)?.cnt) || 0;
+      if (activeHoldSeats > 0) {
+        throw new WorkshopServiceError(
+          `Cannot delete '${existing.title}' while ${activeHoldSeats} active checkout hold(s) are in progress. Set status to CLOSED instead.`,
+          409,
+          "WORKSHOP_HAS_ACTIVE_HOLDS",
+          { active_hold_seats: activeHoldSeats },
+        );
+      }
+
+      try {
+        // SAVEPOINT prevents concurrent PG 23503 (ON DELETE RESTRICT) from poisoning outer tx (25P02)
+        await tx.transaction(async (sp) => {
+          await sp.delete(workshops).where(eq(workshops.id, workshopId));
+        });
+      } catch (deleteErr) {
+        const { code } = getPgErrorMeta(deleteErr);
+        if (code === "23503") {
+          throw new WorkshopServiceError(
+            `Cannot delete '${existing.title}' because an order now references it. Set status to CLOSED instead.`,
+            409,
+            "WORKSHOP_HAS_ORDERS",
+          );
+        }
+        throw deleteErr;
+      }
+
+      logWorkshopEvent("warn", "workshop_deleted", {
+        admin_id: adminId,
+        workshop_id: existing.id,
+        slug: existing.slug,
+      });
+
+      return { deleted: true, id: existing.id, slug: existing.slug };
     });
   } catch (err) {
     if (err instanceof WorkshopServiceError) throw err;

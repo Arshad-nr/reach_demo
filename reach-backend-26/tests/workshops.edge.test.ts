@@ -20,13 +20,17 @@ import {
 import {
   WorkshopServiceError,
   createPaymentIntent,
+  createWorkshop,
+  deleteWorkshop,
   emergencyRemoveUpiAccount,
   getPaymentIntentById,
+  listManagedWorkshops,
   reconcileOrdersFromCsv,
   resetSwitchQrRateLimits,
   submitWorkshopOrder,
   switchPaymentIntentQr,
   updateAdminOrderStatus,
+  updateWorkshop,
 } from "../src/services/workshops/workshops.service";
 import {
   attendeeDraftSchema,
@@ -63,11 +67,23 @@ function tableNameOf(tbl: unknown): string {
   }
 }
 
-// Minimal Drizzle SQL inspect helper (extracts SQL string from Drizzle query objects)
+// Minimal Drizzle SQL inspect helper (extracts SQL string from Drizzle query objects or sql`` templates)
 function querySqlString(query: unknown): string {
   try {
-    const q = query as { toSQL?: () => { sql: string; params: unknown[] } };
+    const q = query as {
+      toSQL?: () => { sql: string; params: unknown[] };
+      queryChunks?: Array<{ value?: unknown }>;
+    };
     if (typeof q?.toSQL === "function") return q.toSQL().sql;
+    if (Array.isArray(q?.queryChunks)) {
+      return q.queryChunks
+        .map((chunk) => {
+          if (Array.isArray(chunk?.value)) return chunk.value.join("");
+          if (typeof chunk?.value === "string") return chunk.value;
+          return "";
+        })
+        .join("");
+    }
   } catch {
     // ignore
   }
@@ -1515,5 +1531,197 @@ describe("6. CSV reconciliation edge cases", () => {
 
   it("helper sanity: querySqlString works on Drizzle SQL objects", () => {
     assert.equal(typeof querySqlString(sql`SELECT 1`), "string");
+  });
+});
+
+describe("7. Superadmin workshop CRUD safeguards & SAVEPOINT deletion", () => {
+  const now = new Date("2027-02-12T10:00:00.000Z");
+
+  it("blocks non-privileged admins across all workshop management service methods", async () => {
+    await assert.rejects(() => listManagedWorkshops(2, false), (e: unknown) => e instanceof WorkshopServiceError && e.statusCode === 403);
+    await assert.rejects(
+      () =>
+        createWorkshop(2, false, {
+          slug: "test-ws",
+          title: "Test Workshop",
+          description: "Valid long description.",
+          format: "HANDS_ON",
+          difficulty: "Intermediate",
+          perks_json: [],
+          syllabus_json: [],
+          prerequisites_json: [],
+          policies_json: [],
+          coordinators_json: [],
+          date: "2027-02-13",
+          start_time: "10:00:00",
+          end_time: "12:00:00",
+          venue: "Hall 1",
+          fee_paise: 10000,
+          capacity: 30,
+          status: "DRAFT",
+        }),
+      (e: unknown) => e instanceof WorkshopServiceError && e.statusCode === 403,
+    );
+    await assert.rejects(() => updateWorkshop(2, false, 1, { status: "CLOSED" }), (e: unknown) => e instanceof WorkshopServiceError && e.statusCode === 403);
+    await assert.rejects(() => deleteWorkshop(2, false, 1), (e: unknown) => e instanceof WorkshopServiceError && e.statusCode === 403);
+  });
+
+  it("maps PG 23505 duplicate slug on createWorkshop -> 409 DUPLICATE_WORKSHOP_SLUG", async () => {
+    (db as unknown as Record<string, unknown>).insert = () => ({
+      values: () => ({
+        returning: async () => {
+          throw makePgError("23505", "workshops_slug_key");
+        },
+      }),
+    });
+
+    await assert.rejects(
+      () =>
+        createWorkshop(1, true, {
+          slug: "dup-slug",
+          title: "Dup Workshop",
+          description: "Valid long description.",
+          format: "HANDS_ON",
+          difficulty: "Intermediate",
+          perks_json: [],
+          syllabus_json: [],
+          prerequisites_json: [],
+          policies_json: [],
+          coordinators_json: [],
+          date: "2027-02-13",
+          start_time: "10:00:00",
+          end_time: "12:00:00",
+          venue: "Hall 1",
+          fee_paise: 10000,
+          capacity: 30,
+          status: "DRAFT",
+        }),
+      (e: unknown) =>
+        e instanceof WorkshopServiceError &&
+        e.statusCode === 409 &&
+        e.code === "DUPLICATE_WORKSHOP_SLUG",
+    );
+  });
+
+  it("updateWorkshop enforces merged end_time > start_time and capacity >= committed_seats", async () => {
+    const existing = {
+      id: 7,
+      slug: "ws-7",
+      title: "Workshop 7",
+      start_time: "10:00:00",
+      end_time: "13:00:00",
+      capacity: 50,
+    };
+    const makeTx = (committedSeats: number) => ({
+      execute: async () => ({ rows: [{ now }] }),
+      select: () => {
+        let tbl = "";
+        const chain: Record<string, unknown> = {
+          from: (t: unknown) => {
+            tbl = tableNameOf(t);
+            return chain;
+          },
+          innerJoin: () => chain,
+          where: () => chain,
+          for: () => Promise.resolve([existing]),
+          then: (resolve: (v: unknown) => void) => {
+            if (tbl === "order_attendees") return resolve([{ cnt: committedSeats }]);
+            return resolve([]);
+          },
+        };
+        return chain;
+      },
+    });
+
+    // Setting start_time = 14:00 against existing end_time = 13:00 -> 400 INVALID_TIME_RANGE
+    (db as unknown as Record<string, unknown>).transaction = async (fn: (tx: unknown) => unknown) =>
+      fn(makeTx(0));
+    await assert.rejects(
+      () => updateWorkshop(1, true, 7, { start_time: "14:00:00" }),
+      (e: unknown) =>
+        e instanceof WorkshopServiceError &&
+        e.statusCode === 400 &&
+        e.code === "INVALID_TIME_RANGE",
+    );
+
+    // Reducing capacity to 3 when 5 seats are registered/pending -> 409 CAPACITY_BELOW_OCCUPIED
+    (db as unknown as Record<string, unknown>).transaction = async (fn: (tx: unknown) => unknown) =>
+      fn(makeTx(5));
+    await assert.rejects(
+      () => updateWorkshop(1, true, 7, { capacity: 3 }),
+      (e: unknown) =>
+        e instanceof WorkshopServiceError &&
+        e.statusCode === 409 &&
+        e.code === "CAPACITY_BELOW_OCCUPIED",
+    );
+  });
+
+  it("deleteWorkshop blocks linked orders, active holds, catches concurrent 23503 in SAVEPOINT, and deletes clean unused rows", async () => {
+    const existing = { id: 9, slug: "unused-ws", title: "Unused Workshop" };
+
+    const makeExec = (opts: { linked: number; holds: number; throw23503?: boolean; onDelete?: () => void }): Record<string, unknown> => ({
+      execute: async (q: unknown) => {
+        const s = querySqlString(q);
+        if (s.includes("jsonb_array_elements")) return { rows: [{ cnt: opts.holds }] };
+        return { rows: [{ now }] };
+      },
+      transaction: async (fn: (sp: unknown) => unknown) => fn(makeExec(opts)),
+      select: () => {
+        let tbl = "";
+        const chain: Record<string, unknown> = {
+          from: (t: unknown) => {
+            tbl = tableNameOf(t);
+            return chain;
+          },
+          where: () => chain,
+          for: () => Promise.resolve([existing]),
+          then: (resolve: (v: unknown) => void) => {
+            if (tbl === "order_attendees") return resolve([{ total: opts.linked }]);
+            return resolve([]);
+          },
+        };
+        return chain;
+      },
+      delete: () => ({
+        where: async () => {
+          if (opts.throw23503) throw makePgError("23503", "order_attendees_workshop_id_fkey");
+          opts.onDelete?.();
+          return [];
+        },
+      }),
+    });
+
+    // Linked orders -> 409 WORKSHOP_HAS_ORDERS
+    (db as unknown as Record<string, unknown>).transaction = async (fn: (tx: unknown) => unknown) =>
+      fn(makeExec({ linked: 2, holds: 0 }));
+    await assert.rejects(
+      () => deleteWorkshop(1, true, 9),
+      (e: unknown) => e instanceof WorkshopServiceError && e.statusCode === 409 && e.code === "WORKSHOP_HAS_ORDERS",
+    );
+
+    // Active holds -> 409 WORKSHOP_HAS_ACTIVE_HOLDS
+    (db as unknown as Record<string, unknown>).transaction = async (fn: (tx: unknown) => unknown) =>
+      fn(makeExec({ linked: 0, holds: 1 }));
+    await assert.rejects(
+      () => deleteWorkshop(1, true, 9),
+      (e: unknown) => e instanceof WorkshopServiceError && e.statusCode === 409 && e.code === "WORKSHOP_HAS_ACTIVE_HOLDS",
+    );
+
+    // Concurrent 23503 race caught inside SAVEPOINT -> 409 WORKSHOP_HAS_ORDERS
+    (db as unknown as Record<string, unknown>).transaction = async (fn: (tx: unknown) => unknown) =>
+      fn(makeExec({ linked: 0, holds: 0, throw23503: true }));
+    await assert.rejects(
+      () => deleteWorkshop(1, true, 9),
+      (e: unknown) => e instanceof WorkshopServiceError && e.statusCode === 409 && e.code === "WORKSHOP_HAS_ORDERS",
+    );
+
+    // Clean unused workshop deletes successfully
+    let deleted = false;
+    (db as unknown as Record<string, unknown>).transaction = async (fn: (tx: unknown) => unknown) =>
+      fn(makeExec({ linked: 0, holds: 0, onDelete: () => { deleted = true; } }));
+    const res = await deleteWorkshop(1, true, 9);
+    assert.equal(deleted, true);
+    assert.equal(res.deleted, true);
+    assert.equal(res.slug, "unused-ws");
   });
 });

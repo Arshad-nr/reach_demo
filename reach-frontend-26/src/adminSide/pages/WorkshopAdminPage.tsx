@@ -12,6 +12,7 @@ import {
   Download,
   FileSpreadsheet,
   IndianRupee,
+  Layers,
   QrCode,
   RefreshCw,
   Search,
@@ -29,6 +30,7 @@ import {
   CsvReconcileDrawer,
   QrPoolDrawer,
 } from '../components/workshops/WorkshopAdminDrawers';
+import { WorkshopManageDrawer } from '../components/workshops/WorkshopManageDrawer';
 import {
   WorkshopApiError,
   fetchAdminUpiPool,
@@ -83,6 +85,7 @@ export default function WorkshopAdminPage() {
   // Slide-over drawers
   const [csvDrawerOpen, setCsvDrawerOpen] = useState(false);
   const [qrDrawerOpen, setQrDrawerOpen] = useState(false);
+  const [manageDrawerOpen, setManageDrawerOpen] = useState(false);
 
   // Shared metadata & KPIs
   const [upiPool, setUpiPool] = useState<AdminUpiAccount[]>([]);
@@ -510,6 +513,17 @@ export default function WorkshopAdminPage() {
             <span>Refresh</span>
           </button>
 
+          {isPrivileged && (
+            <button
+              type="button"
+              onClick={() => setManageDrawerOpen(true)}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 sm:px-3.5 rounded-none border border-[#404040] bg-[#141414] text-neutral-200 text-xs font-bold uppercase tracking-wider hover:border-white hover:text-white cursor-pointer"
+            >
+              <Layers className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Workshops</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setQrDrawerOpen(true)}
@@ -603,7 +617,7 @@ export default function WorkshopAdminPage() {
         </div>
       </section>
 
-      {feedback && !csvDrawerOpen && !qrDrawerOpen && !rejectTarget && (
+      {feedback && !csvDrawerOpen && !qrDrawerOpen && !manageDrawerOpen && !rejectTarget && (
         <AlertBanner
           variant="admin"
           tone={feedback.tone}
@@ -1272,6 +1286,17 @@ export default function WorkshopAdminPage() {
         onManualRefresh={handleManualRefresh}
         onFeedback={setFeedback}
       />
+
+      {isPrivileged && (
+        <WorkshopManageDrawer
+          open={manageDrawerOpen}
+          onOpenChange={setManageDrawerOpen}
+          feedback={feedback}
+          onDismissFeedback={() => setFeedback(null)}
+          onFeedback={setFeedback}
+          onCatalogChanged={() => void loadCatalog()}
+        />
+      )}
     </div>
   );
 }

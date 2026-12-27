@@ -314,6 +314,59 @@ export interface EmergencyRemoveResult {
   affected_active_holds: number;
 }
 
+export interface ManagedWorkshop {
+  id: number;
+  slug: string;
+  title: string;
+  subtitle: string | null;
+  description: string;
+  format: 'HANDS_ON' | 'DEMO';
+  difficulty: string;
+  banner_url: string | null;
+  perks_json: string[];
+  syllabus_json: WorkshopSyllabusItem[];
+  prerequisites_json: string[];
+  speaker_json: WorkshopSpeakerInfo | null;
+  policies_json: string[];
+  coordinators_json: WorkshopCoordinatorInfo[];
+  date: string;
+  start_time: string;
+  end_time: string;
+  venue: string;
+  fee_paise: number;
+  capacity: number;
+  status: 'DRAFT' | 'OPEN' | 'CLOSED';
+  committed_seats: number;
+  active_hold_seats: number;
+  occupied_seats: number;
+  linked_attendee_rows: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface WorkshopWritePayload {
+  slug: string;
+  title: string;
+  subtitle?: string | null;
+  description: string;
+  format: 'HANDS_ON' | 'DEMO';
+  difficulty: string;
+  banner_url?: string | null;
+  perks_json: string[];
+  syllabus_json: WorkshopSyllabusItem[];
+  prerequisites_json: string[];
+  speaker_json?: WorkshopSpeakerInfo | null;
+  policies_json: string[];
+  coordinators_json: WorkshopCoordinatorInfo[];
+  date: string;
+  start_time: string;
+  end_time: string;
+  venue: string;
+  fee_paise: number;
+  capacity: number;
+  status: 'DRAFT' | 'OPEN' | 'CLOSED';
+}
+
 export class WorkshopApiError extends Error {
   status?: number;
   code?: string;
@@ -778,5 +831,66 @@ export async function emergencyRemoveUpiAccountApi(
     return res.data.data;
   } catch (err) {
     throw toWorkshopError(err, 'Failed to remove QR account');
+  }
+}
+
+export async function fetchManagedWorkshops(
+  signal?: AbortSignal,
+): Promise<ManagedWorkshop[]> {
+  try {
+    const res = await apiClient.get<{ success: boolean; data: ManagedWorkshop[] }>(
+      '/admin/workshops/manage',
+      { signal },
+    );
+    return res.data.data;
+  } catch (err) {
+    if (isAbortError(err)) throw err;
+    throw toWorkshopError(err, 'Failed to load workshops for management');
+  }
+}
+
+export async function createWorkshopApi(
+  payload: WorkshopWritePayload,
+): Promise<ManagedWorkshop> {
+  try {
+    const res = await apiClient.post<{ success: boolean; data: ManagedWorkshop }>(
+      '/admin/workshops',
+      payload,
+    );
+    invalidateWorkshopsCache();
+    return res.data.data;
+  } catch (err) {
+    throw toWorkshopError(err, 'Failed to create workshop');
+  }
+}
+
+export async function updateWorkshopApi(
+  workshopId: number,
+  payload: Partial<WorkshopWritePayload>,
+): Promise<ManagedWorkshop> {
+  try {
+    const res = await apiClient.patch<{ success: boolean; data: ManagedWorkshop }>(
+      `/admin/workshops/${workshopId}`,
+      payload,
+    );
+    invalidateWorkshopsCache();
+    return res.data.data;
+  } catch (err) {
+    throw toWorkshopError(err, 'Failed to update workshop');
+  }
+}
+
+export async function deleteWorkshopApi(
+  workshopId: number,
+): Promise<{ deleted: boolean; id: number; slug: string }> {
+  try {
+    const res = await apiClient.delete<{
+      success: boolean;
+      data: { deleted: boolean; id: number; slug: string };
+    }>(`/admin/workshops/${workshopId}`);
+    invalidateWorkshopsCache();
+    return res.data.data;
+  } catch (err) {
+    throw toWorkshopError(err, 'Failed to delete workshop');
   }
 }
