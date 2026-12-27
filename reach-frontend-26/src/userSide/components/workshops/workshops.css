@@ -317,10 +317,37 @@
   }
 }
 
+/* Pure-CSS weathered parchment skeleton (zero canvas cost on cold frame 1, GPU opacity pulse) */
+@keyframes ws-skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.72;
+  }
+}
+
+.ws-skeleton-parchment {
+  background-color: #e6d1ad;
+  background-image:
+    radial-gradient(ellipse 92% 88% at 50% 48%, rgba(247, 236, 214, 0.96) 0%, rgba(226, 198, 154, 0.94) 68%, rgba(162, 114, 72, 0.92) 100%);
+  border: 1px solid rgba(92, 46, 24, 0.72);
+  box-shadow:
+    inset 0 0 28px rgba(76, 35, 37, 0.24),
+    inset 0 0 6px rgba(38, 16, 18, 0.35),
+    0 10px 26px rgba(0, 0, 0, 0.32);
+}
+
+.ws-skeleton-bar {
+  animation: ws-skeleton-pulse 1.5s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ws-pass-enter,
   .ws-seal-stamp,
-  .ws-scroll-cue {
+  .ws-scroll-cue,
+  .ws-skeleton-bar {
     animation: none !important;
   }
   .ws-pass-tilt {

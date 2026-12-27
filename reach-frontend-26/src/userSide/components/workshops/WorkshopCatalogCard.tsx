@@ -18,8 +18,18 @@ import {
 import {
   formatTime12h,
   formatWorkshopShortDate,
+  prefetchWorkshopBySlug,
   type PublicWorkshop,
 } from '../../../services/workshopsApi';
+
+let detailChunkPrefetched = false;
+function prefetchWorkshopDetailChunk(): void {
+  if (detailChunkPrefetched) return;
+  detailChunkPrefetched = true;
+  void import('../../pages/WorkshopDetailPage').catch(() => {
+    detailChunkPrefetched = false;
+  });
+}
 import { CurrencyAmount } from './CurrencyAmount';
 import { WorkshopParchmentPass } from './WorkshopParchmentShell';
 import './workshops.css';
@@ -115,9 +125,16 @@ export const WorkshopCatalogCard: React.FC<WorkshopCatalogCardProps> = React.mem
     }, []);
 
     const handlePointerEnter = (e: React.PointerEvent<HTMLElement>) => {
+      prefetchWorkshopDetailChunk();
+      prefetchWorkshopBySlug(workshop.slug);
       if (e.pointerType !== 'mouse' || !canTiltRef.current || !tiltRef.current) return;
       rectRef.current = tiltRef.current.getBoundingClientRect();
       tiltRef.current.setAttribute('data-tilting', 'true');
+    };
+
+    const handleFocus = () => {
+      prefetchWorkshopDetailChunk();
+      prefetchWorkshopBySlug(workshop.slug);
     };
 
     const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
@@ -287,6 +304,7 @@ export const WorkshopCatalogCard: React.FC<WorkshopCatalogCardProps> = React.mem
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}
         onPointerCancel={handlePointerLeave}
+        onFocus={handleFocus}
         onBlur={handlePointerLeave}
         style={animStyle}
         className={outerClasses}

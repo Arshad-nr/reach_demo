@@ -421,7 +421,12 @@ export const WorkshopManageDrawer: React.FC<WorkshopManageDrawerProps> = ({
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  // Delete confirmation modal
+  // Delete & quick status confirmation modals
+  const [statusTarget, setStatusTarget] = useState<{
+    ws: ManagedWorkshop;
+    nextStatus: 'OPEN' | 'CLOSED';
+  } | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ManagedWorkshop | null>(null);
   const [deleteConfirmSlug, setDeleteConfirmSlug] = useState('');
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -509,19 +514,21 @@ export const WorkshopManageDrawer: React.FC<WorkshopManageDrawerProps> = ({
     setFormOpen(true);
   };
 
-  const handleQuickStatus = async (ws: ManagedWorkshop, nextStatus: 'DRAFT' | 'OPEN' | 'CLOSED') => {
+  const handleConfirmQuickStatus = async () => {
+    if (!statusTarget) return;
+    const { ws, nextStatus } = statusTarget;
     if (updatingId === ws.id || ws.status === nextStatus) return;
     setUpdatingId(ws.id);
+    setStatusError(null);
     try {
       await updateWorkshopApi(ws.id, { status: nextStatus });
       onFeedback({ tone: 'success', text: `"${ws.title}" marked ${nextStatus}.` });
+      setStatusTarget(null);
+      setStatusError(null);
       void loadWorkshops();
       onCatalogChanged();
     } catch (err) {
-      onFeedback({
-        tone: 'danger',
-        text: err instanceof Error ? err.message : 'Failed to update workshop status.',
-      });
+      setStatusError(err instanceof Error ? err.message : 'Failed to update workshop status.');
     } finally {
       setUpdatingId(null);
     }
@@ -652,7 +659,7 @@ export const WorkshopManageDrawer: React.FC<WorkshopManageDrawerProps> = ({
         description="Superadmin catalog control — create, edit, open/close, or remove 0-order workshops."
         size="xl"
         closeDisabled={saving || deleting || updatingId != null}
-        feedback={formOpen || deleteTarget ? null : feedback}
+        feedback={formOpen || deleteTarget || statusTarget ? null : feedback}
         onDismissFeedback={onDismissFeedback}
         headerActions={
           <div className="flex items-center gap-2">
@@ -779,7 +786,10 @@ export const WorkshopManageDrawer: React.FC<WorkshopManageDrawerProps> = ({
                           <button
                             type="button"
                             disabled={updatingId === ws.id}
-                            onClick={() => void handleQuickStatus(ws, 'OPEN')}
+                            onClick={() => {
+                              setStatusTarget({ ws, nextStatus: 'OPEN' });
+                              setStatusError(null);
+                            }}
                             className="min-h-[44px] px-3 rounded-none border border-emerald-500/70 bg-emerald-950/40 text-emerald-200 text-xs font-bold uppercase cursor-pointer hover:bg-emerald-900/60 disabled:opacity-50"
                           >
                             Open
@@ -789,7 +799,10 @@ export const WorkshopManageDrawer: React.FC<WorkshopManageDrawerProps> = ({
                           <button
                             type="button"
                             disabled={updatingId === ws.id}
-                            onClick={() => void handleQuickStatus(ws, 'CLOSED')}
+                            onClick={() => {
+                              setStatusTarget({ ws, nextStatus: 'CLOSED' });
+                              setStatusError(null);
+                            }}
                             className="min-h-[44px] px-3 rounded-none border border-amber-500/70 bg-amber-950/40 text-amber-200 text-xs font-bold uppercase cursor-pointer hover:bg-amber-900/60 disabled:opacity-50"
                           >
                             Close
@@ -1452,6 +1465,68 @@ export const WorkshopManageDrawer: React.FC<WorkshopManageDrawerProps> = ({
             </div>
           </div>
         </form>
+      </Modal>
+
+      {/* Confirm Workshop Open / Close Modal */}
+      <Modal
+        variant="admin"
+        open={Boolean(statusTarget)}
+        onOpenChange={(next) => {
+          if (!next && updatingId == null) {
+            setStatusTarget(null);
+            setStatusError(null);
+          }
+        }}
+        title={statusTarget?.nextStatus === 'OPEN' ? 'Open Workshop' : 'Close Workshop'}
+        description={statusTarget ? statusTarget.ws.title : undefined}
+        size="sm"
+        closeDisabled={updatingId != null}
+        footer={
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={updatingId != null}
+              onClick={() => {
+                setStatusTarget(null);
+                setStatusError(null);
+              }}
+              className="min-h-[44px] px-4 rounded-none border border-[#666666] bg-[#141414] text-neutral-200 text-xs font-bold uppercase cursor-pointer hover:border-white disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={updatingId != null}
+              onClick={() => void handleConfirmQuickStatus()}
+              className={`min-h-[44px] px-4 rounded-none border text-xs font-bold uppercase cursor-pointer disabled:opacity-50 ${
+                statusTarget?.nextStatus === 'OPEN'
+                  ? 'border-emerald-500 bg-emerald-700 text-white hover:bg-emerald-600'
+                  : 'border-amber-500 bg-amber-600 text-black hover:bg-amber-500'
+              }`}
+            >
+              {updatingId != null
+                ? 'Updating...'
+                : statusTarget?.nextStatus === 'OPEN'
+                  ? 'Confirm Open'
+                  : 'Confirm Close'}
+            </button>
+          </div>
+        }
+      >
+        {statusTarget && (
+          <div className="space-y-3 text-xs">
+            {statusError && (
+              <AlertBanner variant="admin" tone="danger" title="Status update failed">
+                {statusError}
+              </AlertBanner>
+            )}
+            <p className="text-neutral-300 leading-relaxed">
+              {statusTarget.nextStatus === 'OPEN'
+                ? 'This workshop will become visible on /workshops and start accepting student registrations immediately.'
+                : 'This workshop will stop accepting new student registrations immediately. Existing orders and seat history remain preserved.'}
+            </p>
+          </div>
+        )}
       </Modal>
 
       {/* 2-Step Delete Confirmation Modal */}

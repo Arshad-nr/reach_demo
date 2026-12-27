@@ -90,7 +90,7 @@ export const WorkshopsPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const returnTo = `${location.pathname}${location.search}`;
 
-  const cachedCatalog = useMemo(() => getCachedWorkshops(), []);
+  const cachedCatalog = useMemo(() => getCachedWorkshops({ allowStale: true }), []);
   const [workshops, setWorkshops] = useState<PublicWorkshop[]>(() => cachedCatalog?.workshops ?? []);
   const [discountRules, setDiscountRules] = useState<DiscountRule[]>(
     () => cachedCatalog?.discount_rules ?? [],
@@ -198,7 +198,8 @@ export const WorkshopsPage: React.FC = () => {
     const controller = new AbortController();
     catalogAbortRef.current = controller;
 
-    if (!opts?.silent && !getCachedWorkshops()) setLoading(true);
+    const hasAnyCache = Boolean(getCachedWorkshops({ allowStale: true }));
+    if (!opts?.silent && !hasAnyCache) setLoading(true);
     setError(null);
     try {
       const data = await fetchWorkshops(controller.signal, { bypassCache: opts?.bypassCache });
@@ -207,7 +208,7 @@ export const WorkshopsPage: React.FC = () => {
       setDiscountRules(data.discount_rules);
     } catch (err) {
       if (isAbortError(err) || controller.signal.aborted) return;
-      if (!opts?.silent) {
+      if (!opts?.silent && !hasAnyCache) {
         const msg =
           err instanceof WorkshopApiError
             ? mapPublicWorkshopError(err)
@@ -266,7 +267,10 @@ export const WorkshopsPage: React.FC = () => {
 
   // Split effects so catalog loads ONCE (no double-fetch or leaked abort!)
   useEffect(() => {
-    void loadCatalog();
+    const hasFresh = Boolean(getCachedWorkshops());
+    if (hasFresh) return undefined;
+    const hasStale = Boolean(getCachedWorkshops({ allowStale: true }));
+    void loadCatalog({ silent: hasStale });
     return () => {
       catalogAbortRef.current?.abort();
     };
@@ -794,20 +798,20 @@ export const WorkshopsPage: React.FC = () => {
               {Array.from({ length: PAGE_SIZE }, (_, idx) => (
                 <div
                   key={idx}
-                  className="min-h-[214px] rounded-none border border-[#6B3B22]/45 bg-[#f0dfc2]/90 px-5 py-4 md:px-7 md:py-6 flex flex-col justify-between"
+                  className="ws-skeleton-parchment min-h-[168px] md:min-h-[214px] rounded-none px-5 py-4 md:px-7 md:py-6 flex flex-col justify-between"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="h-3.5 w-20 bg-[#4C2325]/15" />
-                    <span className="h-5 w-16 bg-[#4C2325]/12 border border-[#4C2325]/25" />
+                  <div className="ws-skeleton-bar flex items-center justify-between gap-2">
+                    <span className="h-3.5 w-20 bg-[#4C2325]/18" />
+                    <span className="h-5 w-16 bg-[#4C2325]/14 border border-[#4C2325]/25" />
                   </div>
-                  <div className="space-y-2.5 my-3">
-                    <span className="block h-5 w-4/5 bg-[#4C2325]/18" />
-                    <span className="block h-5 w-3/5 bg-[#4C2325]/14" />
-                    <span className="block h-[2px] w-8 bg-[var(--color-primary)]/45" />
+                  <div className="ws-skeleton-bar space-y-2.5 my-3">
+                    <span className="block h-5 w-4/5 bg-[#4C2325]/20" />
+                    <span className="block h-5 w-3/5 bg-[#4C2325]/16" />
+                    <span className="block h-[2px] w-8 bg-[var(--color-primary)]/50" />
                   </div>
-                  <div className="pt-3 border-t border-dashed border-[#4C2325]/30 flex items-center justify-between">
-                    <span className="h-3.5 w-28 bg-[#4C2325]/14" />
-                    <span className="h-8 w-16 bg-[#4C2325]/25" />
+                  <div className="ws-skeleton-bar pt-3 border-t border-dashed border-[#4C2325]/35 flex items-center justify-between">
+                    <span className="h-3.5 w-28 bg-[#4C2325]/16" />
+                    <span className="h-8 w-16 bg-[#4C2325]/28" />
                   </div>
                 </div>
               ))}

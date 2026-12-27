@@ -41,6 +41,7 @@ import {
   fetchWorkshops,
   formatTime12h,
   formatWorkshopDate,
+  getCachedWorkshopBySlug,
   getCachedWorkshops,
   invalidateWorkshopsCache,
   isAbortError,
@@ -131,14 +132,22 @@ export const WorkshopDetailPage: React.FC = () => {
     return '/workshops';
   }, [location.state]);
 
-  const [workshop, setWorkshop] = useState<PublicWorkshop | null>(null);
+  const initialDetail = useMemo(
+    () => (slug ? getCachedWorkshopBySlug(slug, { allowStale: true }) : null),
+    // Seed synchronously on mount only; slug transitions handled in effect below
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const [workshop, setWorkshop] = useState<PublicWorkshop | null>(
+    () => initialDetail?.workshop ?? null,
+  );
   const [allWorkshops, setAllWorkshops] = useState<PublicWorkshop[]>(
-    () => getCachedWorkshops()?.workshops ?? [],
+    () => getCachedWorkshops({ allowStale: true })?.workshops ?? [],
   );
   const [discountRules, setDiscountRules] = useState<DiscountRule[]>(
-    () => getCachedWorkshops()?.discount_rules ?? [],
+    () => initialDetail?.discount_rules ?? getCachedWorkshops({ allowStale: true })?.discount_rules ?? [],
   );
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initialDetail);
   const [error, setError] = useState<string | null>(null);
   const [bannerImgError, setBannerImgError] = useState(false);
   const [speakerImgError, setSpeakerImgError] = useState(false);
@@ -210,22 +219,25 @@ export const WorkshopDetailPage: React.FC = () => {
   }, [isUserLoggedIn, userDraftKey]);
 
   const loadDetail = useCallback(
-    async (opts?: { silent?: boolean }) => {
+    async (opts?: { silent?: boolean; bypassCache?: boolean }) => {
       if (!slug) return;
       detailAbortRef.current?.abort();
       const controller = new AbortController();
       detailAbortRef.current = controller;
 
-      if (!opts?.silent) setLoading(true);
+      const hasCached = Boolean(getCachedWorkshopBySlug(slug, { allowStale: true }));
+      if (!opts?.silent && !hasCached) setLoading(true);
       setError(null);
       try {
-        const res = await fetchWorkshopBySlug(slug, controller.signal);
+        const res = await fetchWorkshopBySlug(slug, controller.signal, {
+          bypassCache: opts?.bypassCache,
+        });
         if (controller.signal.aborted) return;
         setWorkshop(res.workshop);
         setDiscountRules(res.discount_rules);
       } catch (err) {
         if (isAbortError(err) || controller.signal.aborted) return;
-        if (!opts?.silent) {
+        if (!opts?.silent && !hasCached) {
           const msg =
             err instanceof WorkshopApiError
               ? mapPublicWorkshopError(err)
@@ -241,14 +253,25 @@ export const WorkshopDetailPage: React.FC = () => {
     [slug],
   );
 
-  // Split effects so auth initialization never double-fetches workshop details
+  // Instant 0ms seed from catalog/detail cache; silently revalidate if stale or missing
   useEffect(() => {
-    void loadDetail();
+    if (!slug) return undefined;
+    const cached = getCachedWorkshopBySlug(slug, { allowStale: true });
+    const fresh = getCachedWorkshopBySlug(slug);
+    if (cached) {
+      setWorkshop(cached.workshop);
+      setDiscountRules(cached.discount_rules);
+      setLoading(false);
+      setError(null);
+    }
+    if (!fresh) {
+      void loadDetail({ silent: Boolean(cached) });
+    }
     return () => {
       detailAbortRef.current?.abort();
       catalogAbortRef.current?.abort();
     };
-  }, [loadDetail]);
+  }, [slug, loadDetail]);
 
   useEffect(() => {
     syncSavedIntent();
@@ -500,28 +523,28 @@ export const WorkshopDetailPage: React.FC = () => {
         className="flex-1 pt-24 md:pt-28 pb-24 lg:pb-16 px-3 sm:px-5 max-w-6xl w-full mx-auto space-y-4"
       >
         <div className="h-[44px] w-40 rounded-none border border-[var(--color-muted)]/45 bg-[#0F0E0D]/[0.65]" />
-        <div className="rounded-none border border-[#6B3B22]/45 bg-[#f0dfc2]/92 px-5 py-6 md:px-11 md:py-10 min-h-[calc(100dvh-11rem)] lg:h-[clamp(500px,calc(100dvh-10rem),740px)] flex flex-col lg:flex-row gap-8">
-          <div className="flex-1 space-y-4">
+        <div className="ws-skeleton-parchment rounded-none px-5 py-6 md:px-11 md:py-10 min-h-[calc(100dvh-11rem)] lg:h-[clamp(500px,calc(100dvh-10rem),740px)] flex flex-col lg:flex-row gap-8">
+          <div className="ws-skeleton-bar flex-1 space-y-4">
             <div className="flex gap-2">
-              <span className="h-6 w-24 border border-[#4C2325]/30 bg-[#4C2325]/10" />
-              <span className="h-6 w-28 border border-[#4C2325]/30 bg-[#4C2325]/10" />
+              <span className="h-6 w-24 border border-[#4C2325]/30 bg-[#4C2325]/12" />
+              <span className="h-6 w-28 border border-[#4C2325]/30 bg-[#4C2325]/12" />
             </div>
-            <span className="block h-8 w-4/5 bg-[#4C2325]/18" />
-            <span className="block h-[2px] w-12 bg-[var(--color-primary)]/45" />
-            <span className="block h-4 w-full bg-[#4C2325]/12" />
-            <span className="block h-4 w-5/6 bg-[#4C2325]/12" />
+            <span className="block h-8 w-4/5 bg-[#4C2325]/20" />
+            <span className="block h-[2px] w-12 bg-[var(--color-primary)]/50" />
+            <span className="block h-4 w-full bg-[#4C2325]/14" />
+            <span className="block h-4 w-5/6 bg-[#4C2325]/14" />
             <div className="pt-4 grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-[#4C2325]/20">
-              <span className="h-12 bg-[#4C2325]/10" />
-              <span className="h-12 bg-[#4C2325]/10" />
+              <span className="h-12 bg-[#4C2325]/12" />
+              <span className="h-12 bg-[#4C2325]/12" />
             </div>
             <div className="pt-4 space-y-2.5">
-              <span className="block h-4 w-32 bg-[#4C2325]/15" />
-              <span className="block h-4 w-full bg-[#4C2325]/10" />
-              <span className="block h-4 w-11/12 bg-[#4C2325]/10" />
-              <span className="block h-4 w-4/5 bg-[#4C2325]/10" />
+              <span className="block h-4 w-32 bg-[#4C2325]/18" />
+              <span className="block h-4 w-full bg-[#4C2325]/12" />
+              <span className="block h-4 w-11/12 bg-[#4C2325]/12" />
+              <span className="block h-4 w-4/5 bg-[#4C2325]/12" />
             </div>
           </div>
-          <div className="hidden lg:flex lg:w-[34%] flex-col justify-between border-l border-[#4C2325]/20 pl-8 space-y-5">
+          <div className="ws-skeleton-bar hidden lg:flex lg:w-[34%] flex-col justify-between border-l border-[#4C2325]/20 pl-8 space-y-5">
             <div className="space-y-3">
               <span className="block h-7 w-3/4 bg-[#4C2325]/16" />
               <span className="block h-4 w-full bg-[#4C2325]/12" />

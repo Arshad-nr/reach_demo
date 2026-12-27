@@ -112,7 +112,9 @@ export default function WorkshopAdminPage() {
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
   const [copiedUtr, setCopiedUtr] = useState(false);
 
-  // Reject order modal
+  // Approve & Reject order confirmation modals
+  const [approveTarget, setApproveTarget] = useState<AdminWorkshopOrder | null>(null);
+  const [approveError, setApproveError] = useState<string | null>(null);
   const [rejectTarget, setRejectTarget] = useState<AdminWorkshopOrder | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [rejectError, setRejectError] = useState<string | null>(null);
@@ -326,26 +328,26 @@ export default function WorkshopAdminPage() {
     }
   };
 
-  const handleApprove = async (order: AdminWorkshopOrder) => {
-    if (approveInFlightRef.current) return;
+  const handleConfirmApprove = async () => {
+    if (!approveTarget || approveInFlightRef.current) return;
     approveInFlightRef.current = true;
-    setActionBusyId(order.id);
+    setApproveError(null);
+    setActionBusyId(approveTarget.id);
     setFeedback(null);
     try {
-      await updateAdminOrderStatusApi(order.id, { status: 'APPROVED' });
+      await updateAdminOrderStatusApi(approveTarget.id, { status: 'APPROVED' });
       setFeedback({
         tone: 'success',
-        text: `Approved ${order.pass_code} (UTR ${order.utr_number}).`,
+        text: `Approved ${approveTarget.pass_code} (UTR ${approveTarget.utr_number}).`,
       });
+      setApproveTarget(null);
+      setApproveError(null);
       refreshAfterOrderMutation();
     } catch (err) {
       if (err instanceof WorkshopApiError && err.status === 409) {
         refreshAfterOrderMutation();
       }
-      setFeedback({
-        tone: 'danger',
-        text: err instanceof Error ? err.message : 'Could not approve order.',
-      });
+      setApproveError(err instanceof Error ? err.message : 'Could not approve order.');
     } finally {
       approveInFlightRef.current = false;
       setActionBusyId(null);
@@ -1013,7 +1015,10 @@ export default function WorkshopAdminPage() {
                     <button
                       type="button"
                       disabled={actionBusyId === selectedOrder.id}
-                      onClick={() => void handleApprove(selectedOrder)}
+                      onClick={() => {
+                        setApproveTarget(selectedOrder);
+                        setApproveError(null);
+                      }}
                       className="inline-flex items-center justify-center gap-2 flex-1 sm:flex-none min-h-[44px] px-5 rounded-none border border-emerald-500/70 bg-emerald-950/40 text-emerald-200 text-xs font-bold uppercase tracking-wider cursor-pointer hover:bg-emerald-700 hover:border-emerald-600 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -1159,6 +1164,94 @@ export default function WorkshopAdminPage() {
           )}
         </section>
       </div>
+
+      {/* Approve Order Confirmation Modal */}
+      <Modal
+        variant="admin"
+        open={Boolean(approveTarget)}
+        onOpenChange={(next) => {
+          if (!next) {
+            setApproveTarget(null);
+            setApproveError(null);
+          }
+        }}
+        title="Approve Workshop Payment"
+        closeDisabled={Boolean(approveTarget && actionBusyId === approveTarget.id)}
+        description={
+          approveTarget
+            ? `Pass ${approveTarget.pass_code} · ${approveTarget.buyer_name}`
+            : undefined
+        }
+        size="sm"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={actionBusyId === approveTarget?.id}
+              onClick={() => {
+                setApproveTarget(null);
+                setApproveError(null);
+              }}
+              className="min-h-[44px] px-4 rounded-none border border-[#666666] bg-[#141414] text-neutral-200 text-xs font-bold uppercase cursor-pointer hover:border-white disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={actionBusyId === approveTarget?.id}
+              onClick={() => void handleConfirmApprove()}
+              className="min-h-[44px] px-4 rounded-none border border-emerald-500 bg-emerald-700 text-white text-xs font-bold uppercase cursor-pointer hover:bg-emerald-600 disabled:opacity-50"
+            >
+              {actionBusyId === approveTarget?.id ? 'Approving...' : 'Confirm Approve'}
+            </button>
+          </div>
+        }
+      >
+        {approveTarget && (
+          <div className="space-y-3.5 text-xs">
+            {approveError && (
+              <AlertBanner variant="admin" tone="danger" title="Approval failed">
+                {approveError}
+              </AlertBanner>
+            )}
+            {approveTarget.over_capacity_flag && (
+              <AlertBanner variant="admin" tone="warning" title="Over-Capacity Order">
+                Workshop capacity filled while this payment completed. Approve only if you can
+                accommodate the extra seat(s).
+              </AlertBanner>
+            )}
+            <p className="text-neutral-300 leading-relaxed">
+              Confirm you verified this exact credit inside your bank/UPI statement before
+              approving.
+            </p>
+            <dl className="border border-[#262626] bg-[#0a0a0a] divide-y divide-[#262626]">
+              <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                <dt className="uppercase text-neutral-400">Amount</dt>
+                <dd className="font-bold text-white text-sm tabular-nums">
+                  {formatPaiseToInr(approveTarget.amount_paise)}
+                </dd>
+              </div>
+              <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                <dt className="uppercase text-neutral-400">12-Digit UTR</dt>
+                <dd className="font-mono font-bold text-white tabular-nums break-all">
+                  {approveTarget.utr_number}
+                </dd>
+              </div>
+              <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                <dt className="uppercase text-neutral-400">Sender UPI</dt>
+                <dd className="text-neutral-200 break-all">{approveTarget.sender_upi_id}</dd>
+              </div>
+              <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                <dt className="uppercase text-neutral-400">Assigned QR</dt>
+                <dd className="text-neutral-200">
+                  QR #{approveTarget.assigned_upi_code} · {approveTarget.attendees.length}{' '}
+                  {approveTarget.attendees.length === 1 ? 'seat' : 'seats'}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        )}
+      </Modal>
 
       {/* Reject Order Modal */}
       <Modal

@@ -342,9 +342,29 @@ async function getUserRegistrationsMap(userId: number, slugFilter?: string) {
   return byWorkshop;
 }
 
-// ── 1. PUBLIC READS (ZERO QR/VPA EXPOSURE) ──────────────────────────────────
+// ── 1. PUBLIC READS (ZERO QR/VPA EXPOSURE + 15s ANONYMOUS MICRO-CACHE) ─────
+
+const PUBLIC_CATALOG_CACHE_TTL_MS = 15_000;
+type PublicCatalogResult = {
+  workshops: Array<Record<string, unknown> & { id: number; slug: string }>;
+  discount_rules: DiscountRuleRecord[];
+  server_now: string;
+};
+let publicCatalogCache: { data: PublicCatalogResult; cachedAt: number } | null = null;
+
+export function invalidatePublicWorkshopCache(): void {
+  publicCatalogCache = null;
+}
 
 export async function listPublicWorkshops(userId?: number) {
+  if (
+    userId == null &&
+    publicCatalogCache &&
+    Date.now() - publicCatalogCache.cachedAt < PUBLIC_CATALOG_CACHE_TTL_MS
+  ) {
+    return publicCatalogCache.data;
+  }
+
   // Single parallel wave: 1 CTE query for workshops + live seats + NOW(), rules, and optional user regs
   const [workshopRes, activeRuleRows, myRegsMap] = await Promise.all([
     db.execute(sql`
@@ -423,17 +443,39 @@ export async function listPublicWorkshops(userId?: number) {
     };
   });
 
-  return {
+  const result = {
     workshops: formattedWorkshops,
     discount_rules: activeRuleRows.map(normalizeDiscountRuleRow),
     server_now: serverNowIso,
   };
+
+  if (userId == null) {
+    publicCatalogCache = { data: result as unknown as PublicCatalogResult, cachedAt: Date.now() };
+  }
+
+  return result;
 }
 
 export async function getPublicWorkshopBySlug(slug: string, userId?: number) {
   const cleanSlug = String(slug || "").trim().toLowerCase();
   if (!cleanSlug) {
     throw new WorkshopServiceError("Workshop slug is required", 400, "INVALID_SLUG");
+  }
+
+  // Anonymous hit can reuse the warm 15s catalog cache with zero extra DB RTT
+  if (
+    userId == null &&
+    publicCatalogCache &&
+    Date.now() - publicCatalogCache.cachedAt < PUBLIC_CATALOG_CACHE_TTL_MS
+  ) {
+    const found = publicCatalogCache.data.workshops.find((w) => w.slug === cleanSlug);
+    if (found) {
+      return {
+        workshop: found,
+        discount_rules: publicCatalogCache.data.discount_rules,
+        server_now: publicCatalogCache.data.server_now,
+      };
+    }
   }
 
   // Single parallel wave: workshop + live seat counts + NOW(), rules, and optional slug-scoped user regs
@@ -816,6 +858,7 @@ export async function createPaymentIntent(
         })
         .returning();
 
+      invalidatePublicWorkshopCache();
       logWorkshopEvent("info", "payment_intent_created", {
         user_id: userId,
         intent_id: intent.id,
@@ -1349,6 +1392,7 @@ export async function submitWorkshopOrder(userId: number, input: SubmitOrderInpu
         .set({ state: "SUBMITTED" })
         .where(eq(paymentIntents.id, intent.id));
 
+      invalidatePublicWorkshopCache();
       logWorkshopEvent("info", "order_submitted", {
         user_id: userId,
         intent_id: intent.id,
@@ -1640,6 +1684,7 @@ export async function updateAdminOrderStatus(
         .where(eq(orders.id, orderId))
         .returning();
 
+      invalidatePublicWorkshopCache();
       logWorkshopEvent("info", "admin_order_status_updated", {
         admin_id: adminId,
         order_id: updated.id,
@@ -1789,6 +1834,7 @@ export async function reconcileOrdersFromCsv(
         .where(and(inArray(orders.id, ids), eq(orders.status, "PENDING")))
         .returning({ id: orders.id });
       approvedCount = updatedRows.length;
+      invalidatePublicWorkshopCache();
       logWorkshopEvent("info", "admin_csv_reconcile_commit", {
         admin_id: adminId,
         upi_code: input.upi_code,
@@ -2295,6 +2341,7 @@ export async function createWorkshop(
       })
       .returning();
 
+    invalidatePublicWorkshopCache();
     logWorkshopEvent("info", "workshop_created", {
       admin_id: adminId,
       workshop_id: created.id,
@@ -2411,6 +2458,7 @@ export async function updateWorkshop(
         .where(eq(workshops.id, workshopId))
         .returning();
 
+      invalidatePublicWorkshopCache();
       logWorkshopEvent("info", "workshop_updated", {
         admin_id: adminId,
         workshop_id: updated.id,
@@ -2510,6 +2558,7 @@ export async function deleteWorkshop(
         throw deleteErr;
       }
 
+      invalidatePublicWorkshopCache();
       logWorkshopEvent("warn", "workshop_deleted", {
         admin_id: adminId,
         workshop_id: existing.id,

@@ -467,17 +467,26 @@ export function isAbortError(err: unknown): boolean {
   return axios.isCancel(err) || (err instanceof Error && err.name === 'CanceledError');
 }
 
-// ── Lightweight SWR Cache (30s TTL + in-flight request dedupe) ──
+// ── Persistent SWR Cache (60s fresh, 10m stale-while-revalidate + detail seed + prefetch) ──
 
-const SWR_TTL_MS = 30_000;
+const SWR_TTL_MS = 60_000;
+const SWR_STALE_MS = 10 * 60_000;
+const SESSION_CATALOG_PREFIX = 'reach_ws_catalog_v1:';
 type CatalogPayload = {
   workshops: PublicWorkshop[];
+  discount_rules: DiscountRule[];
+  server_now: string;
+};
+type DetailPayload = {
+  workshop: PublicWorkshop;
   discount_rules: DiscountRule[];
   server_now: string;
 };
 
 let catalogCache: { data: CatalogPayload; fetchedAt: number; key: string } | null = null;
 let catalogInFlight: { key: string; promise: Promise<CatalogPayload> } | null = null;
+const detailCache = new Map<string, { data: DetailPayload; fetchedAt: number; key: string }>();
+const detailInFlight = new Map<string, Promise<DetailPayload>>();
 let myOrdersCache: { data: UserWorkshopOrder[]; fetchedAt: number; key: string } | null = null;
 let myOrdersInFlight: { key: string; promise: Promise<UserWorkshopOrder[]> } | null = null;
 
@@ -491,11 +500,95 @@ function getCacheScopeKey(): string {
   }
 }
 
-export function getCachedWorkshops(): CatalogPayload | null {
-  if (!catalogCache) return null;
-  if (catalogCache.key !== getCacheScopeKey()) return null;
-  if (Date.now() - catalogCache.fetchedAt > SWR_TTL_MS) return null;
+function hydrateCatalogFromSession(key: string): { data: CatalogPayload; fetchedAt: number; key: string } | null {
+  try {
+    if (typeof sessionStorage === 'undefined') return null;
+    const raw = sessionStorage.getItem(`${SESSION_CATALOG_PREFIX}${key}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { data?: CatalogPayload; fetchedAt?: number };
+    if (!parsed?.data || !Array.isArray(parsed.data.workshops) || typeof parsed.fetchedAt !== 'number') {
+      return null;
+    }
+    if (Date.now() - parsed.fetchedAt > SWR_STALE_MS) {
+      sessionStorage.removeItem(`${SESSION_CATALOG_PREFIX}${key}`);
+      return null;
+    }
+    return { data: parsed.data, fetchedAt: parsed.fetchedAt, key };
+  } catch {
+    return null;
+  }
+}
+
+function persistCatalogToSession(key: string, entry: { data: CatalogPayload; fetchedAt: number }): void {
+  try {
+    if (typeof sessionStorage === 'undefined') return;
+    sessionStorage.setItem(`${SESSION_CATALOG_PREFIX}${key}`, JSON.stringify(entry));
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
+function seedDetailCacheFromCatalog(key: string, data: CatalogPayload, fetchedAt: number): void {
+  for (const ws of data.workshops) {
+    if (!ws?.slug) continue;
+    const cacheKey = `${key}|${ws.slug}`;
+    const existing = detailCache.get(cacheKey);
+    if (!existing || existing.fetchedAt <= fetchedAt) {
+      detailCache.set(cacheKey, {
+        data: {
+          workshop: ws,
+          discount_rules: data.discount_rules,
+          server_now: data.server_now,
+        },
+        fetchedAt,
+        key,
+      });
+    }
+  }
+}
+
+export function getCachedWorkshops(opts?: { allowStale?: boolean }): CatalogPayload | null {
+  const key = getCacheScopeKey();
+  if (!catalogCache || catalogCache.key !== key) {
+    const restored = hydrateCatalogFromSession(key);
+    if (restored) {
+      catalogCache = restored;
+      seedDetailCacheFromCatalog(key, restored.data, restored.fetchedAt);
+    }
+  }
+  if (!catalogCache || catalogCache.key !== key) return null;
+  const maxAge = opts?.allowStale ? SWR_STALE_MS : SWR_TTL_MS;
+  if (Date.now() - catalogCache.fetchedAt > maxAge) return null;
   return catalogCache.data;
+}
+
+export function getCachedWorkshopBySlug(
+  slug: string,
+  opts?: { allowStale?: boolean },
+): DetailPayload | null {
+  const cleanSlug = String(slug || '').trim().toLowerCase();
+  if (!cleanSlug) return null;
+  const key = getCacheScopeKey();
+  const maxAge = opts?.allowStale ? SWR_STALE_MS : SWR_TTL_MS;
+
+  const direct = detailCache.get(`${key}|${cleanSlug}`);
+  if (direct && direct.key === key && Date.now() - direct.fetchedAt <= maxAge) {
+    return direct.data;
+  }
+
+  // Fall back seamlessly to cached catalog (RAM or sessionStorage) -> instant 0ms navigation!
+  const catalog = getCachedWorkshops({ allowStale: opts?.allowStale });
+  if (catalog) {
+    const found = catalog.workshops.find((w) => w.slug.toLowerCase() === cleanSlug);
+    if (found) {
+      return {
+        workshop: found,
+        discount_rules: catalog.discount_rules,
+        server_now: catalog.server_now,
+      };
+    }
+  }
+  return null;
 }
 
 export function getCachedMyWorkshopOrders(): UserWorkshopOrder[] | null {
@@ -507,7 +600,29 @@ export function getCachedMyWorkshopOrders(): UserWorkshopOrder[] | null {
 
 export function invalidateWorkshopsCache(): void {
   catalogCache = null;
+  detailCache.clear();
   myOrdersCache = null;
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      const keysToDelete: string[] = [];
+      for (let i = 0; i < sessionStorage.length; i += 1) {
+        const k = sessionStorage.key(i);
+        if (k && k.startsWith(SESSION_CATALOG_PREFIX)) keysToDelete.push(k);
+      }
+      for (const k of keysToDelete) sessionStorage.removeItem(k);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function prefetchWorkshopBySlug(slug: string): void {
+  const cleanSlug = String(slug || '').trim().toLowerCase();
+  if (!cleanSlug) return;
+  if (getCachedWorkshopBySlug(cleanSlug)) return; // Already fresh
+  void fetchWorkshopBySlug(cleanSlug).catch(() => {
+    // Best-effort prefetch
+  });
 }
 
 // ── Public Endpoints ─────────────────────────────────────────
@@ -553,7 +668,10 @@ export async function fetchWorkshops(
     .get<{ success: boolean; data: CatalogPayload }>('/workshops')
     .then((res) => {
       const data = res.data.data;
-      catalogCache = { data, fetchedAt: Date.now(), key };
+      const now = Date.now();
+      catalogCache = { data, fetchedAt: now, key };
+      seedDetailCacheFromCatalog(key, data, now);
+      persistCatalogToSession(key, { data, fetchedAt: now });
       return data;
     })
     .catch((err) => {
@@ -570,21 +688,37 @@ export async function fetchWorkshops(
 export async function fetchWorkshopBySlug(
   slug: string,
   signal?: AbortSignal,
-): Promise<{
-  workshop: PublicWorkshop;
-  discount_rules: DiscountRule[];
-  server_now: string;
-}> {
-  try {
-    const res = await apiClient.get<{
-      success: boolean;
-      data: { workshop: PublicWorkshop; discount_rules: DiscountRule[]; server_now: string };
-    }>(`/workshops/${encodeURIComponent(slug)}`, { signal });
-    return res.data.data;
-  } catch (err) {
-    if (isAbortError(err)) throw err;
-    throw toWorkshopError(err, 'Failed to load workshop details');
+  opts?: { bypassCache?: boolean },
+): Promise<DetailPayload> {
+  const cleanSlug = String(slug || '').trim().toLowerCase();
+  const key = getCacheScopeKey();
+  const cacheKey = `${key}|${cleanSlug}`;
+
+  if (!opts?.bypassCache) {
+    const cached = getCachedWorkshopBySlug(cleanSlug);
+    if (cached) return cached;
+    const inflight = detailInFlight.get(cacheKey);
+    if (inflight) return withAbortSignal(inflight, signal);
   }
+
+  const req = apiClient
+    .get<{ success: boolean; data: DetailPayload }>(
+      `/workshops/${encodeURIComponent(cleanSlug)}`,
+    )
+    .then((res) => {
+      const data = res.data.data;
+      detailCache.set(cacheKey, { data, fetchedAt: Date.now(), key });
+      return data;
+    })
+    .catch((err) => {
+      if (isAbortError(err)) throw err;
+      throw toWorkshopError(err, 'Failed to load workshop details');
+    })
+    .finally(() => {
+      if (detailInFlight.get(cacheKey) === req) detailInFlight.delete(cacheKey);
+    });
+  detailInFlight.set(cacheKey, req);
+  return withAbortSignal(req, signal);
 }
 
 // ── Authenticated Checkout Endpoints ─────────────────────────

@@ -45,6 +45,12 @@ export async function listWorkshopsController(
   try {
     const userId = getAuthenticatedUserId(req) ?? undefined;
     const data = await listPublicWorkshops(userId);
+    res.set("Vary", "Authorization, Cookie");
+    if (userId != null) {
+      res.set("Cache-Control", "private, no-store");
+    } else {
+      res.set("Cache-Control", "public, max-age=15, s-maxage=30, stale-while-revalidate=120");
+    }
     res.status(200).json({ success: true, data });
   } catch (error) {
     handleWorkshopError(error, res, next);
@@ -59,6 +65,12 @@ export async function getWorkshopBySlugController(
   try {
     const userId = getAuthenticatedUserId(req) ?? undefined;
     const data = await getPublicWorkshopBySlug(String(req.params.slug || ""), userId);
+    res.set("Vary", "Authorization, Cookie");
+    if (userId != null) {
+      res.set("Cache-Control", "private, no-store");
+    } else {
+      res.set("Cache-Control", "public, max-age=15, s-maxage=30, stale-while-revalidate=120");
+    }
     res.status(200).json({ success: true, data });
   } catch (error) {
     handleWorkshopError(error, res, next);

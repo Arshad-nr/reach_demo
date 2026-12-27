@@ -509,6 +509,11 @@ export const QrPoolDrawer: React.FC<QrPoolDrawerProps> = ({
   const [removeConfirmCode, setRemoveConfirmCode] = useState('');
   const [removeError, setRemoveError] = useState<string | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
+  const [statusTarget, setStatusTarget] = useState<{
+    acc: AdminUpiAccount;
+    nextStatus: AdminUpiAccount['status'];
+  } | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
   const [updatingQrCode, setUpdatingQrCode] = useState<string | null>(null);
 
   const saveInFlightRef = React.useRef(false);
@@ -555,29 +560,28 @@ export const QrPoolDrawer: React.FC<QrPoolDrawerProps> = ({
     setFormOpen(true);
   };
 
-  const handleUpdateQrStatus = async (
-    upiCode: string,
-    status: AdminUpiAccount['status'],
-  ) => {
-    if (statusInFlightRef.current === upiCode) return;
-    statusInFlightRef.current = upiCode;
-    setUpdatingQrCode(upiCode);
+  const handleConfirmQrStatus = async () => {
+    if (!statusTarget) return;
+    const { acc, nextStatus } = statusTarget;
+    if (statusInFlightRef.current === acc.upi_code) return;
+    statusInFlightRef.current = acc.upi_code;
+    setStatusError(null);
+    setUpdatingQrCode(acc.upi_code);
     try {
-      const res = await updateAdminUpiAccountApi(upiCode, { status });
+      const res = await updateAdminUpiAccountApi(acc.upi_code, { status: nextStatus });
       onFeedback({
-        tone: status === 'EMERGENCY_DISABLED' ? 'warning' : 'success',
-        text: `QR #${upiCode} marked ${status}.${
+        tone: nextStatus === 'EMERGENCY_DISABLED' ? 'warning' : 'success',
+        text: `QR #${acc.upi_code} marked ${nextStatus}.${
           res.affected_active_holds > 0
             ? ` ${res.affected_active_holds} active hold(s) prompted to switch QR.`
             : ''
         }`,
       });
+      setStatusTarget(null);
+      setStatusError(null);
       onRefresh();
     } catch (err) {
-      onFeedback({
-        tone: 'danger',
-        text: err instanceof Error ? err.message : 'Failed to update QR status.',
-      });
+      setStatusError(err instanceof Error ? err.message : 'Failed to update QR status.');
     } finally {
       statusInFlightRef.current = null;
       setUpdatingQrCode(null);
@@ -670,7 +674,7 @@ export const QrPoolDrawer: React.FC<QrPoolDrawerProps> = ({
         description="Manage rolling 24h rotation caps, coordinator pauses, edits, and emergency disables."
         size="xl"
         closeDisabled={Boolean(updatingQrCode) || qrBusy || removeBusy}
-        feedback={formOpen || removeTarget ? null : feedback}
+        feedback={formOpen || removeTarget || statusTarget ? null : feedback}
         onDismissFeedback={onDismissFeedback}
         headerActions={
           <div className="flex items-center gap-2">
@@ -833,7 +837,10 @@ export const QrPoolDrawer: React.FC<QrPoolDrawerProps> = ({
                             acc.status === nextStatus ||
                             (!isPrivileged && !canPause)
                           }
-                          onClick={() => void handleUpdateQrStatus(acc.upi_code, nextStatus)}
+                          onClick={() => {
+                            setStatusTarget({ acc, nextStatus });
+                            setStatusError(null);
+                          }}
                           className={`min-h-[44px] px-3 text-xs font-bold uppercase border rounded-none cursor-pointer disabled:opacity-40 disabled:cursor-default ${
                             acc.status === nextStatus
                               ? 'border-white bg-white text-black'
@@ -1099,6 +1106,74 @@ export const QrPoolDrawer: React.FC<QrPoolDrawerProps> = ({
             </label>
           </div>
         </form>
+      </Modal>
+
+      {/* Confirm QR Status Change Modal */}
+      <Modal
+        variant="admin"
+        open={Boolean(statusTarget)}
+        onOpenChange={(next) => {
+          if (!next) {
+            setStatusTarget(null);
+            setStatusError(null);
+          }
+        }}
+        title="Confirm QR Status Change"
+        closeDisabled={Boolean(statusTarget && updatingQrCode === statusTarget.acc.upi_code)}
+        description={
+          statusTarget
+            ? `QR #${statusTarget.acc.upi_code} — ${statusTarget.acc.owner_name}`
+            : undefined
+        }
+        size="sm"
+        footer={
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={Boolean(statusTarget && updatingQrCode === statusTarget.acc.upi_code)}
+              onClick={() => {
+                setStatusTarget(null);
+                setStatusError(null);
+              }}
+              className="min-h-[44px] px-4 rounded-none border border-[#666666] bg-[#141414] text-neutral-200 text-xs font-bold uppercase cursor-pointer hover:border-white disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={Boolean(statusTarget && updatingQrCode === statusTarget.acc.upi_code)}
+              onClick={() => void handleConfirmQrStatus()}
+              className="min-h-[44px] px-4 rounded-none border border-white bg-white text-black text-xs font-bold uppercase cursor-pointer hover:bg-neutral-200 disabled:opacity-50"
+            >
+              {statusTarget && updatingQrCode === statusTarget.acc.upi_code
+                ? 'Updating...'
+                : statusTarget
+                  ? `Set ${statusTarget.nextStatus}`
+                  : 'Confirm'}
+            </button>
+          </div>
+        }
+      >
+        {statusTarget && (
+          <div className="space-y-3 text-xs">
+            {statusError && (
+              <AlertBanner variant="admin" tone="danger" title="Status update failed">
+                {statusError}
+              </AlertBanner>
+            )}
+            <p className="text-neutral-300 leading-relaxed">
+              Change QR <strong className="text-white">#{statusTarget.acc.upi_code}</strong> from{' '}
+              <strong className="text-white">{statusTarget.acc.status}</strong> to{' '}
+              <strong className="text-white">{statusTarget.nextStatus}</strong>?
+            </p>
+            {statusTarget.nextStatus !== 'ACTIVE' && statusTarget.acc.active_holds > 0 && (
+              <AlertBanner variant="admin" tone="warning" title="Active Checkout Holds">
+                {statusTarget.acc.active_holds} active hold(s) on this QR will be prompted to
+                switch to a backup QR.
+              </AlertBanner>
+            )}
+          </div>
+        )}
       </Modal>
 
       {/* 2-Step Emergency Remove Modal */}
