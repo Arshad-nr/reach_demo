@@ -671,18 +671,18 @@ export const QrPoolDrawer: React.FC<QrPoolDrawerProps> = ({
         open={open}
         onOpenChange={onOpenChange}
         title="UPI QR Pool Manager"
-        description="Manage rolling 24h rotation caps, coordinator pauses, edits, and emergency disables."
+        description="Rolling 24h rotation caps, pauses, edits, and emergency disables."
         size="xl"
         closeDisabled={Boolean(updatingQrCode) || qrBusy || removeBusy}
         feedback={formOpen || removeTarget || statusTarget ? null : feedback}
         onDismissFeedback={onDismissFeedback}
         headerActions={
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
               onClick={onManualRefresh ?? onRefresh}
               aria-label="Refresh QR pool"
-              className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-none border border-[#666666] bg-[#141414] text-neutral-200 hover:border-white hover:text-white cursor-pointer"
+              className="shrink-0 inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-none border border-[#666666] bg-[#141414] text-neutral-200 hover:border-white hover:text-white cursor-pointer"
             >
               <RefreshCw className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -690,7 +690,7 @@ export const QrPoolDrawer: React.FC<QrPoolDrawerProps> = ({
               <button
                 type="button"
                 onClick={openAddModal}
-                className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-none border border-white bg-white text-black text-xs font-bold uppercase tracking-wider hover:bg-neutral-200 cursor-pointer"
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-none border border-white bg-white text-black text-xs font-bold uppercase tracking-wider hover:bg-neutral-200 cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>Add QR</span>
@@ -751,18 +751,19 @@ export const QrPoolDrawer: React.FC<QrPoolDrawerProps> = ({
                     key={acc.upi_code}
                     className="border border-[#262626] bg-black p-4 space-y-4 min-w-0 overflow-hidden"
                   >
-                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 min-w-0">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2 min-w-0">
-                          <h3 className="text-sm font-bold text-white uppercase break-words min-w-0">
-                            QR #{acc.upi_code} — {acc.owner_name}
-                          </h3>
+                    <div className="flex items-start justify-between gap-2.5 min-w-0">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <h3 className="text-sm font-bold text-white uppercase leading-snug break-words min-w-0">
+                          QR #{acc.upi_code} · {acc.owner_name}
+                        </h3>
+                        <p className="text-xs text-neutral-300 font-mono break-all">{acc.upi_id}</p>
+                        <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs text-neutral-400 tabular-nums">
                           <Badge tone="adminNeutral">{acc.channel}</Badge>
+                          <span>
+                            {acc.linked_orders_count}{' '}
+                            {acc.linked_orders_count === 1 ? 'order' : 'orders'}
+                          </span>
                         </div>
-                        <p className="text-xs text-neutral-300 break-all mt-1">{acc.upi_id}</p>
-                        <p className="text-xs text-neutral-400 mt-0.5 tabular-nums">
-                          Linked historical orders: {acc.linked_orders_count}
-                        </p>
                       </div>
                       <Badge
                         wrap
@@ -827,54 +828,66 @@ export const QrPoolDrawer: React.FC<QrPoolDrawerProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap gap-2 pt-3 border-t border-[#262626]">
-                      {statusOptions.map((nextStatus) => (
-                        <button
-                          key={nextStatus}
-                          type="button"
-                          disabled={
-                            updatingQrCode === acc.upi_code ||
-                            acc.status === nextStatus ||
-                            (!isPrivileged && !canPause)
-                          }
-                          onClick={() => {
-                            setStatusTarget({ acc, nextStatus });
-                            setStatusError(null);
-                          }}
-                          className={`min-h-[44px] px-3 text-xs font-bold uppercase border rounded-none cursor-pointer disabled:opacity-40 disabled:cursor-default ${
-                            acc.status === nextStatus
-                              ? 'border-white bg-white text-black'
-                              : 'border-[#666666] bg-[#141414] text-neutral-200 hover:border-white hover:text-white'
+                    <div className="space-y-2.5 pt-3 border-t border-[#262626]">
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">
+                          Set Status
+                        </p>
+                        <div
+                          className={`grid gap-1.5 ${
+                            isPrivileged ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2'
                           }`}
                         >
-                          {nextStatus}
-                        </button>
-                      ))}
+                          {statusOptions.map((nextStatus) => (
+                            <button
+                              key={nextStatus}
+                              type="button"
+                              disabled={
+                                updatingQrCode === acc.upi_code ||
+                                acc.status === nextStatus ||
+                                (!isPrivileged && !canPause)
+                              }
+                              onClick={() => {
+                                setStatusTarget({ acc, nextStatus });
+                                setStatusError(null);
+                              }}
+                              className={`min-h-[44px] px-2 text-xs font-bold uppercase border rounded-none cursor-pointer disabled:cursor-default ${
+                                acc.status === nextStatus
+                                  ? 'border-white bg-white text-black'
+                                  : 'border-[#525252] bg-[#141414] text-neutral-200 hover:border-white hover:text-white disabled:opacity-40'
+                              }`}
+                            >
+                              {nextStatus}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
                       {isPrivileged && (
-                        <button
-                          type="button"
-                          disabled={updatingQrCode === acc.upi_code}
-                          onClick={() => openEditModal(acc)}
-                          className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-none border border-[#666666] bg-[#141414] text-neutral-200 text-xs font-bold uppercase cursor-pointer hover:border-white hover:text-white disabled:opacity-40 disabled:cursor-not-allowed"
-                        >
-                          <Pencil className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                          <span>Edit</span>
-                        </button>
-                      )}
-                      {isPrivileged && (
-                        <button
-                          type="button"
-                          disabled={updatingQrCode === acc.upi_code}
-                          onClick={() => {
-                            setRemoveTarget(acc);
-                            setRemoveConfirmCode('');
-                            setRemoveError(null);
-                          }}
-                          className="sm:ml-auto inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-none border border-red-500/70 bg-red-950/30 text-red-200 text-xs font-bold uppercase cursor-pointer hover:bg-red-700 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed"
-                        >
-                          <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                          <span>Emergency Remove</span>
-                        </button>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button
+                            type="button"
+                            disabled={updatingQrCode === acc.upi_code}
+                            onClick={() => openEditModal(acc)}
+                            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-none border border-[#666666] bg-[#141414] text-neutral-200 text-xs font-bold uppercase cursor-pointer hover:border-white hover:text-white disabled:opacity-40 disabled:cursor-not-allowed"
+                          >
+                            <Pencil className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={updatingQrCode === acc.upi_code}
+                            onClick={() => {
+                              setRemoveTarget(acc);
+                              setRemoveConfirmCode('');
+                              setRemoveError(null);
+                            }}
+                            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-none border border-red-500/70 bg-red-950/30 text-red-200 text-xs font-bold uppercase cursor-pointer hover:bg-red-700 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>Remove</span>
+                          </button>
+                        </div>
                       )}
                     </div>
                   </div>

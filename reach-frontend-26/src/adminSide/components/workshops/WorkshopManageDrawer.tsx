@@ -656,13 +656,13 @@ export const WorkshopManageDrawer: React.FC<WorkshopManageDrawerProps> = ({
         open={open}
         onOpenChange={onOpenChange}
         title="Manage Workshops"
-        description="Superadmin catalog control — create, edit, open/close, or remove 0-order workshops."
+        description="Create, edit, open/close, or delete 0-order workshops."
         size="xl"
         closeDisabled={saving || deleting || updatingId != null}
         feedback={formOpen || deleteTarget || statusTarget ? null : feedback}
         onDismissFeedback={onDismissFeedback}
         headerActions={
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
               onClick={() => {
@@ -670,14 +670,14 @@ export const WorkshopManageDrawer: React.FC<WorkshopManageDrawerProps> = ({
                 void loadWorkshops();
               }}
               aria-label="Refresh workshops list"
-              className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-none border border-[#666666] bg-[#141414] text-neutral-200 hover:border-white hover:text-white cursor-pointer"
+              className="shrink-0 inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-none border border-[#666666] bg-[#141414] text-neutral-200 hover:border-white hover:text-white cursor-pointer"
             >
               <RefreshCw className="w-4 h-4" aria-hidden="true" />
             </button>
             <button
               type="button"
               onClick={openCreateModal}
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-none border border-white bg-white text-black text-xs font-bold uppercase tracking-wider hover:bg-neutral-200 cursor-pointer"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-none border border-white bg-white text-black text-xs font-bold uppercase tracking-wider hover:bg-neutral-200 cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Add Workshop</span>
@@ -702,14 +702,14 @@ export const WorkshopManageDrawer: React.FC<WorkshopManageDrawerProps> = ({
                 className={`${ADMIN_INPUT_CLS} pl-9`}
               />
             </label>
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
+            <div className="grid grid-cols-4 sm:flex gap-1.5" role="group" aria-label="Filter by status">
               {(['ALL', 'OPEN', 'DRAFT', 'CLOSED'] as const).map((st) => (
                 <button
                   key={st}
                   type="button"
                   aria-pressed={statusFilter === st}
                   onClick={() => setStatusFilter(st)}
-                  className={`min-h-[44px] px-3 rounded-none border text-xs font-bold uppercase cursor-pointer ${
+                  className={`min-h-[44px] px-2 sm:px-3 rounded-none border text-xs font-bold uppercase whitespace-nowrap cursor-pointer ${
                     statusFilter === st
                       ? 'border-white bg-white text-black'
                       : 'border-[#404040] bg-[#141414] text-neutral-300 hover:border-white'
@@ -722,7 +722,20 @@ export const WorkshopManageDrawer: React.FC<WorkshopManageDrawerProps> = ({
           </div>
 
           {loadError && (
-            <AlertBanner variant="admin" tone="danger" title="Could not load workshops">
+            <AlertBanner
+              variant="admin"
+              tone="danger"
+              title="Could not load workshops"
+              action={
+                <button
+                  type="button"
+                  onClick={() => void loadWorkshops()}
+                  className="min-h-[44px] px-3.5 rounded-none border border-red-400/70 bg-[#1a0505] text-red-100 text-xs font-bold uppercase cursor-pointer hover:border-white"
+                >
+                  Retry
+                </button>
+              }
+            >
               {loadError}
             </AlertBanner>
           )}
@@ -734,7 +747,7 @@ export const WorkshopManageDrawer: React.FC<WorkshopManageDrawerProps> = ({
             >
               Loading workshops...
             </div>
-          ) : filteredItems.length === 0 ? (
+          ) : loadError ? null : filteredItems.length === 0 ? (
             <div
               role="status"
               className="border border-[#262626] bg-black p-10 text-center text-neutral-400 text-xs uppercase tracking-wider"
@@ -746,19 +759,29 @@ export const WorkshopManageDrawer: React.FC<WorkshopManageDrawerProps> = ({
               {filteredItems.map((ws) => {
                 const blockedDelete =
                   ws.linked_attendee_rows > 0 || ws.active_hold_seats > 0;
+                const occPct = Math.min(
+                  100,
+                  Math.round((ws.occupied_seats / Math.max(1, ws.capacity)) * 100),
+                );
                 return (
                   <li
                     key={ws.id}
-                    className="border border-[#262626] bg-black p-4 space-y-3 min-w-0"
+                    className="border border-[#262626] bg-black p-3.5 sm:p-4 space-y-3 min-w-0"
                   >
-                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
+                    <div className="space-y-2 min-w-0">
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
                           <Badge tone={statusTone(ws.status)}>{ws.status}</Badge>
                           <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">
                             {ws.format === 'HANDS_ON' ? 'Hands-On' : 'Demo'} · {ws.difficulty}
                           </span>
                         </div>
+                        <p className="shrink-0 text-base font-bold text-white tabular-nums">
+                          {formatPaiseToInr(ws.fee_paise)}
+                        </p>
+                      </div>
+
+                      <div className="min-w-0 space-y-0.5">
                         <h3 className="text-base font-bold text-white leading-snug break-words">
                           {ws.title}
                         </h3>
@@ -766,22 +789,25 @@ export const WorkshopManageDrawer: React.FC<WorkshopManageDrawerProps> = ({
                           /{ws.slug}
                         </p>
                       </div>
-                      <div className="shrink-0 text-left sm:text-right">
-                        <p className="text-base font-bold text-white tabular-nums">
-                          {formatPaiseToInr(ws.fee_paise)}
-                        </p>
-                        <p className="text-xs text-neutral-400 tabular-nums">
-                          {ws.occupied_seats}/{ws.capacity} occupied
-                        </p>
+
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-xs text-neutral-300">
+                          <span className="truncate">
+                            {formatWorkshopShortDate(ws.date)} · {formatTime12h(ws.start_time)}–
+                            {formatTime12h(ws.end_time)}
+                          </span>
+                          <span className="shrink-0 tabular-nums text-neutral-400">
+                            {ws.occupied_seats}/{ws.capacity} seats
+                          </span>
+                        </div>
+                        <div className="w-full h-1.5 bg-[#1a1a1a] border border-[#2c2c2c]">
+                          <div className="h-full bg-neutral-300" style={{ width: `${occPct}%` }} />
+                        </div>
+                        <p className="text-xs text-neutral-400 break-words">{ws.venue}</p>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[#1f1f1f] text-xs text-neutral-300">
-                      <span>
-                        {formatWorkshopShortDate(ws.date)} · {formatTime12h(ws.start_time)}–
-                        {formatTime12h(ws.end_time)} · {ws.venue}
-                      </span>
-                      <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="grid grid-cols-3 sm:flex sm:items-center sm:justify-end gap-1.5 pt-2.5 border-t border-[#1f1f1f]">
                         {ws.status !== 'OPEN' && (
                           <button
                             type="button"
@@ -790,7 +816,7 @@ export const WorkshopManageDrawer: React.FC<WorkshopManageDrawerProps> = ({
                               setStatusTarget({ ws, nextStatus: 'OPEN' });
                               setStatusError(null);
                             }}
-                            className="min-h-[44px] px-3 rounded-none border border-emerald-500/70 bg-emerald-950/40 text-emerald-200 text-xs font-bold uppercase cursor-pointer hover:bg-emerald-900/60 disabled:opacity-50"
+                            className="inline-flex items-center justify-center min-h-[44px] px-2.5 sm:px-3.5 rounded-none border border-emerald-500/70 bg-emerald-950/40 text-emerald-200 text-xs font-bold uppercase cursor-pointer hover:bg-emerald-900/60 disabled:opacity-50"
                           >
                             Open
                           </button>
@@ -803,7 +829,7 @@ export const WorkshopManageDrawer: React.FC<WorkshopManageDrawerProps> = ({
                               setStatusTarget({ ws, nextStatus: 'CLOSED' });
                               setStatusError(null);
                             }}
-                            className="min-h-[44px] px-3 rounded-none border border-amber-500/70 bg-amber-950/40 text-amber-200 text-xs font-bold uppercase cursor-pointer hover:bg-amber-900/60 disabled:opacity-50"
+                            className="inline-flex items-center justify-center min-h-[44px] px-2.5 sm:px-3.5 rounded-none border border-amber-500/70 bg-amber-950/40 text-amber-200 text-xs font-bold uppercase cursor-pointer hover:bg-amber-900/60 disabled:opacity-50"
                           >
                             Close
                           </button>
@@ -811,9 +837,9 @@ export const WorkshopManageDrawer: React.FC<WorkshopManageDrawerProps> = ({
                         <button
                           type="button"
                           onClick={() => openEditModal(ws)}
-                          className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-none border border-[#525252] bg-[#141414] text-neutral-100 text-xs font-bold uppercase cursor-pointer hover:border-white"
+                          className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-2.5 sm:px-3.5 rounded-none border border-[#525252] bg-[#141414] text-neutral-100 text-xs font-bold uppercase cursor-pointer hover:border-white"
                         >
-                          <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                          <Pencil className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           <span>Edit</span>
                         </button>
                         <button
@@ -829,12 +855,11 @@ export const WorkshopManageDrawer: React.FC<WorkshopManageDrawerProps> = ({
                             setDeleteConfirmSlug('');
                             setDeleteError(null);
                           }}
-                          className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-none border border-red-600/70 bg-[#1a0505] text-red-200 text-xs font-bold uppercase cursor-pointer hover:border-red-400 disabled:opacity-40 disabled:cursor-not-allowed"
+                          className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-2.5 sm:px-3.5 rounded-none border border-red-600/70 bg-[#1a0505] text-red-200 text-xs font-bold uppercase cursor-pointer hover:border-red-400 disabled:opacity-40 disabled:cursor-not-allowed"
                         >
-                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           <span>Delete</span>
                         </button>
-                      </div>
                     </div>
                   </li>
                 );

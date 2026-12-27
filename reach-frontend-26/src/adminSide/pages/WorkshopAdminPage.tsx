@@ -548,7 +548,7 @@ export default function WorkshopAdminPage() {
             type="button"
             onClick={handleExportOrdersCsv}
             title="Exports currently loaded page rows only"
-            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 sm:px-4 rounded-none border border-white bg-white text-black text-xs font-bold uppercase tracking-wider hover:bg-neutral-200 cursor-pointer"
+            className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 sm:px-4 rounded-none border border-white bg-white text-black text-xs font-bold uppercase tracking-wider hover:bg-neutral-200 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>{orders.length > 0 ? `Export Page (${orders.length})` : 'Export Page'}</span>
@@ -556,8 +556,11 @@ export default function WorkshopAdminPage() {
         </div>
       </header>
 
-      {/* Top 4-Card KPI Strip (2x2 on mobile, 4x1 on desktop) */}
-      <section aria-label="Workshop verification summary" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {/* Top 4-Card KPI Strip (2x2 on mobile, 4x1 on desktop; hidden on mobile while inspecting an order) */}
+      <section
+        aria-label="Workshop verification summary"
+        className={`grid-cols-2 lg:grid-cols-4 gap-3 ${mobileInspectorOpen ? 'hidden lg:grid' : 'grid'}`}
+      >
         <div className="border border-[#262626] bg-black p-3.5 sm:p-4 flex items-center justify-between gap-2 min-w-0">
           <div className="min-w-0">
             <p className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-neutral-400">
@@ -619,7 +622,7 @@ export default function WorkshopAdminPage() {
         </div>
       </section>
 
-      {feedback && !csvDrawerOpen && !qrDrawerOpen && !manageDrawerOpen && !rejectTarget && (
+      {feedback && !csvDrawerOpen && !qrDrawerOpen && !manageDrawerOpen && !approveTarget && !rejectTarget && (
         <AlertBanner
           variant="admin"
           tone={feedback.tone}
@@ -928,13 +931,13 @@ export default function WorkshopAdminPage() {
             mobileInspectorOpen ? 'block' : 'hidden lg:block'
           }`}
         >
-          {/* Mobile Back to List Button */}
+          {/* Mobile Back to List Button — high-contrast cyan accent matching workspace */}
           <button
             type="button"
             onClick={() => setMobileInspectorOpen(false)}
-            className="lg:hidden mb-3 inline-flex items-center gap-2 min-h-[44px] px-3.5 rounded-none border border-[#404040] bg-[#141414] text-neutral-200 text-xs font-bold uppercase tracking-wider hover:border-white hover:text-white cursor-pointer"
+            className="lg:hidden mb-3 w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-none border border-cyan-400/90 bg-[#072630] text-cyan-100 text-xs font-bold uppercase tracking-wider hover:bg-cyan-900/70 hover:text-white cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+            <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Back to Orders</span>
           </button>
 
@@ -951,9 +954,9 @@ export default function WorkshopAdminPage() {
           ) : (
             <article className="border border-[#262626] bg-black p-4 sm:p-6 space-y-5 min-w-0 overflow-hidden">
               {/* Inspector Header */}
-              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-[#262626] pb-4 min-w-0">
-                <div className="min-w-0 space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
+              <div className="space-y-3 border-b border-[#262626] pb-4 min-w-0">
+                <div className="flex items-start justify-between gap-3 min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                     <Badge tone={statusTone(selectedOrder.status)}>{selectedOrder.status}</Badge>
                     <Badge tone="adminNeutral">QR #{selectedOrder.assigned_upi_code}</Badge>
                     <Badge tone="adminNeutral">{selectedOrder.channel}</Badge>
@@ -965,23 +968,23 @@ export default function WorkshopAdminPage() {
                     )}
                   </div>
 
-                  <div>
-                    <h2 className="text-lg sm:text-xl font-bold text-white break-words">
-                      {selectedOrder.buyer_name}
-                    </h2>
-                    <p className="text-xs text-neutral-400 mt-0.5 tabular-nums break-all">
-                      Pass ID: <span className="text-neutral-200 font-bold">{selectedOrder.pass_code}</span>{' '}
-                      · Submitted {formatFullDateTime(selectedOrder.created_at)}
+                  <div className="text-right shrink-0">
+                    <p className="text-[11px] uppercase tracking-wider text-neutral-400">
+                      Amount
+                    </p>
+                    <p className="font-admin text-xl sm:text-2xl font-bold text-white tabular-nums leading-tight">
+                      {formatPaiseToInr(selectedOrder.amount_paise)}
                     </p>
                   </div>
                 </div>
 
-                <div className="text-left sm:text-right shrink-0">
-                  <p className="text-xs uppercase tracking-wider text-neutral-400">
-                    Total Amount
-                  </p>
-                  <p className="font-admin text-2xl font-bold text-white tabular-nums">
-                    {formatPaiseToInr(selectedOrder.amount_paise)}
+                <div className="min-w-0">
+                  <h2 className="text-lg sm:text-xl font-bold text-white break-words">
+                    {selectedOrder.buyer_name}
+                  </h2>
+                  <p className="text-xs text-neutral-400 mt-0.5 tabular-nums break-words">
+                    Pass ID: <span className="text-neutral-200 font-bold">{selectedOrder.pass_code}</span>{' '}
+                    · Submitted {formatFullDateTime(selectedOrder.created_at)}
                   </p>
                 </div>
               </div>
